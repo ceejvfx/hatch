@@ -28,9 +28,12 @@ import java.security.MessageDigest;
  * that file and compares the version listed for this app against
  * the version installed. When the listed one is newer, the Home
  * screen shows an "Update found" card with the what's-new text
- * and Download / Skip choices.
+ * and Download / Skip choices, and the same news also pops up
+ * once per version inside the app (see UpdatePopupPolicy for
+ * when exactly). Settings → "Check for updates" runs the same
+ * check on demand and always reports its answer.
  *
- * Everything here is silent on failure by design: offline, a
+ * The automatic check is silent on failure by design: offline, a
  * missing catalogue, or a broken one simply means no card. The
  * check never runs on the UI thread, and nothing is downloaded
  * until the user taps Download on the card. When the catalogue
@@ -56,6 +59,7 @@ public final class UpdateCheck {
     private static final String PREF_FOUND_NEWS = "update_found_news";
     private static final String PREF_FOUND_URL = "update_found_url";
     private static final String PREF_FOUND_SHA256 = "update_found_sha256";
+    private static final String PREF_POPUP_SHOWN = "update_popup_shown_code";
 
     private UpdateCheck() {
     }
@@ -128,21 +132,7 @@ public final class UpdateCheck {
                 if (!isOnline(ctx)) return; // offline: no attempt, no UI
                 p.edit().putLong(PREF_LAST_CHECK, System.currentTimeMillis()).apply();
                 Info found = fetchEntry(ctx);
-                if (found != null && found.versionCode > installedVersionCode(ctx)) {
-                    p.edit()
-                            .putInt(PREF_FOUND_CODE, found.versionCode)
-                            .putString(PREF_FOUND_NAME, found.versionName)
-                            .putString(PREF_FOUND_NEWS, found.whatsNew)
-                            .putString(PREF_FOUND_URL, found.downloadUrl)
-                            .putString(PREF_FOUND_SHA256, found.sha256)
-                            .apply();
-                } else {
-                    // The catalogue no longer offers anything newer
-                    // (or could not be read): forget any old find.
-                    if (found != null) {
-                        p.edit().remove(PREF_FOUND_CODE).apply();
-                    }
-                }
+                if (found != null) storeFound(ctx, found);
                 if (onFound != null && pendingUpdate(ctx) != null) onFound.run();
             } catch (Exception ignored) {
                 // An update check must never disturb the app.
@@ -174,6 +164,90 @@ public final class UpdateCheck {
     /** "Skip for now": this version never prompts again; a higher one will. */
     public static void skip(Context ctx, int versionCode) {
         prefs(ctx).edit().putInt(PREF_SKIPPED, versionCode).apply();
+    }
+
+    /**
+     * Remembers what a successful catalogue read means: a newer
+     * entry becomes the pending update; anything else clears an
+     * older find, so a version the catalogue no longer offers
+     * stops prompting.
+     */
+    private static void storeFound(Context ctx, Info found) {
+        SharedPreferences p = prefs(ctx);
+        if (found.versionCode > installedVersionCode(ctx)) {
+            p.edit()
+                    .putInt(PREF_FOUND_CODE, found.versionCode)
+                    .putString(PREF_FOUND_NAME, found.versionName)
+                    .putString(PREF_FOUND_NEWS, found.whatsNew)
+                    .putString(PREF_FOUND_URL, found.downloadUrl)
+                    .putString(PREF_FOUND_SHA256, found.sha256)
+                    .apply();
+        } else {
+            p.edit().remove(PREF_FOUND_CODE).apply();
+        }
+    }
+
+    /** The version whose popup has already been shown on this
+     *  install (0 = none). The popup appears at most once per
+     *  version; the Home card keeps offering the update after. */
+    public static int popupShownVersion(Context ctx) {
+        return prefs(ctx).getInt(PREF_POPUP_SHOWN, 0);
+    }
+
+    /** Remembers that this version's popup has been shown. */
+    public static void markPopupShown(Context ctx, int versionCode) {
+        prefs(ctx).edit().putInt(PREF_POPUP_SHOWN, versionCode).apply();
+    }
+
+    /** What a check the user asked for can report back. */
+    public enum CheckResult {
+        /** A newer, not-skipped version is ready. */
+        FOUND,
+        /** The catalogue was read and nothing newer is offered. */
+        LATEST,
+        /** The phone is offline, so no check could be made. */
+        OFFLINE,
+        /** The catalogue could not be read. */
+        FAILED
+    }
+
+    /** The answer of a manual check, delivered on its own thread. */
+    public interface CheckCallback {
+        void onCheckResult(CheckResult result);
+    }
+
+    /**
+     * A check the user asked for (Settings → Check for updates):
+     * runs at once on its own thread, ignoring the once-a-day
+     * limit the automatic check keeps (a manual check also
+     * restarts that clock), and always reports back — unlike the
+     * automatic check it is not silent, because the user is
+     * waiting for an answer.
+     */
+    public static void checkNow(final Context ctx, final CheckCallback callback) {
+        new Thread(() -> {
+            CheckResult result;
+            try {
+                if (!isOnline(ctx)) {
+                    result = CheckResult.OFFLINE;
+                } else {
+                    prefs(ctx).edit()
+                            .putLong(PREF_LAST_CHECK, System.currentTimeMillis())
+                            .apply();
+                    Info found = fetchEntry(ctx);
+                    if (found == null) {
+                        result = CheckResult.FAILED;
+                    } else {
+                        storeFound(ctx, found);
+                        result = pendingUpdate(ctx) != null
+                                ? CheckResult.FOUND : CheckResult.LATEST;
+                    }
+                }
+            } catch (Exception e) {
+                result = CheckResult.FAILED;
+            }
+            if (callback != null) callback.onCheckResult(result);
+        }, "hatch-update-check-now").start();
     }
 
     /**

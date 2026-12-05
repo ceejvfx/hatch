@@ -1497,10 +1497,11 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvAboutVersion"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Version 0.1"
+                        android:text="Version 0.3"
                         android:textColor="?attr/appInkSoft"
                         android:textSize="13sp" />
 
@@ -1533,6 +1534,32 @@
                         android:text="Opens ZIP files on phones with very little free space — the ZIP shrinks as it is opened, so you never need double the room."
                         android:textColor="?attr/appInkSoft"
                         android:textSize="14sp" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="14dp"
+                        android:background="?attr/appLine" />
+
+                    <Button
+                        android:id="@+id/btnCheckUpdates"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/btn_soft"
+                        android:minHeight="50dp"
+                        android:text="Check for updates"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvUpdateCheckStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
 

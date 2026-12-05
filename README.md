@@ -5,9 +5,9 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. ZiiJhayHatch does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.2 (prototype)
+- Version: 0.3 (prototype)
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 248,380 bytes (about 243 KB)** — one bundled font
+- **APK size: 252,476 bytes (about 247 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). The only library code inside is the
@@ -69,6 +69,28 @@ than the one installed, a card appears on the Home tab:
   installed, or says plainly "Get it from ZiiJhay Hub";
 - **Skip for now** — that exact version never prompts again;
   a higher one still will.
+
+The same news also **pops up inside the app**: an iOS-style
+rounded card over the dimmed screen — "Update found —
+ZiiJhayHatch v…" with the what's-new text and **Update now** /
+**Later**. Update now runs the same download → safety check →
+installer flow (its progress lives on the Home card, so the
+popup goes there first); Later just dismisses, and the Home
+card keeps the update. The popup appears **at most once per
+version** (the shown version is remembered; Skip suppresses
+the version entirely, popup included), and it **never
+interrupts a running job** — held back while one runs, it is
+offered when the job ends or the app is next opened. The pure
+decision lives in `UpdatePopupPolicy` and is covered by a
+desktop proof.
+
+**Settings → Check for updates** (in the About card) runs the
+same check on demand, ignoring the once-a-day limit, and
+always answers: the popup when an update is found (or a plain
+line when a job is running or that version's popup was already
+shown), "You have the latest version." when there is none,
+and a plain offline / could-not-check line when the check
+cannot be made.
 
 When the catalogue entry carries a **sha256**, the downloaded
 file is hashed and compared before the installer ever sees it.
@@ -204,6 +226,15 @@ library), confined to the app's own cache folder.
 
 ## New in this build
 
+- **The update announcement pops up** (0.3): when a check finds
+  a newer version — or the app is opened with one already
+  found — an iOS-style popup shows the what's-new text with
+  **Update now** / **Later**, once per version, never during a
+  running job. Settings → About gained **Check for updates**,
+  a manual check that bypasses the daily limit and always
+  answers plainly. The About card's version line is now read
+  from the installed package itself (the typed-in layout text
+  had gone stale at 0.1).
 - **Save into a game's folder (root / Shizuku)**: the Ready
   screen's "Save to" gains **A game's folder**. Newer Android
   blocks ordinary apps from `Android/data` and `Android/obb`, so
@@ -340,6 +371,13 @@ The newer features have their own proofs, all run by
    the third still extracts. (The queue's bookkeeping itself is
    Android-side — `QueueState` + the service — and is covered by
    the APK build, not the desktop JVM.)
+8. **Update popup decision** (`UpdateTestMain`): the pure truth
+   table behind the popup — due only for a pending version
+   whose popup has not been shown yet, and never while a job
+   is running; a still newer version is due again. ("Pending"
+   itself — newer than installed, not skipped — is decided by
+   `UpdateCheck` on the phone, like the rest of the update
+   flow.)
 
 Not covered by any desktop proof, by design: the Shizuku path
 (needs the real Shizuku app on a phone), live root on a real

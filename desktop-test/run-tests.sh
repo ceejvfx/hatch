@@ -10,6 +10,9 @@
 #      root backend + fake su (item 1).
 #   6. TestMain queue  - three archives back to back, the middle one
 #      damaged (item 4, engine level).
+#   7. UpdateTestMain  - the update popup decision (UpdatePopupPolicy):
+#      due only for a pending, not-yet-announced version, and never
+#      while a job is running.
 # Usage: sh desktop-test/run-tests.sh [jdk-bin-dir]
 # Output is written to desktop-test.log in the project root.
 set -e
@@ -27,10 +30,10 @@ javac -encoding UTF-8 -d "$OUT" \
     $SRC/RarArchive.java $SRC/Lzma.java $SRC/PrivProtocol.java $SRC/PrivServer.java \
     $SRC/PrivClient.java $SRC/PrivBackend.java $SRC/FileBackend.java \
     $SRC/RootBackend.java $SRC/RootHelperMain.java $SRC/PrivOutputSink.java \
-    $SRC/GameFolders.java \
+    $SRC/GameFolders.java $SRC/UpdatePopupPolicy.java \
     desktop-test/TestMain.java desktop-test/GroupTestMain.java \
     desktop-test/RescueTestMain.java desktop-test/SimpleTestMain.java \
-    desktop-test/PrivDestTestMain.java
+    desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java
 
 {
     echo "=== ZiiJhayHatch desktop proofs — $(date) ==="
@@ -79,6 +82,10 @@ javac -encoding UTF-8 -d "$OUT" \
     rm -rf desktop-test/run/queue && mkdir -p desktop-test/run/queue
     java -cp "$OUT" TestMain queue \
         desktop-test/fixtures desktop-test/run/queue
+    echo
+
+    echo "### 7. Update popup decision"
+    java -cp "$OUT" com.cjd.spaceextract.UpdateTestMain
     echo
 
     echo "ALL DESKTOP PROOFS PASSED"

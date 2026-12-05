@@ -5,6 +5,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -12,6 +13,9 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -28,11 +32,14 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -138,6 +145,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private Button btnUpdateInstall;
     private Button btnUpdateSkip;
     private boolean updateDownloading;
+    private TextView tvAboutVersion;
+    private Button btnCheckUpdates;
+    private TextView tvUpdateCheckStatus;
+    private boolean updateChecking;
+    private Dialog updateDialog;
+    private boolean updatePopupOpen;
     private LinearLayout sectionPick;
     private LinearLayout sectionPermission;
     private LinearLayout sectionBrowse;
@@ -435,6 +448,9 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         tvShizukuTutorialNote = findViewById(R.id.tvShizukuTutorialNote);
         tvRootTutorialNote = findViewById(R.id.tvRootTutorialNote);
         switchBatteryGuard = findViewById(R.id.switchBatteryGuard);
+        tvAboutVersion = findViewById(R.id.tvAboutVersion);
+        btnCheckUpdates = findViewById(R.id.btnCheckUpdates);
+        tvUpdateCheckStatus = findViewById(R.id.tvUpdateCheckStatus);
         btnSelectMode = findViewById(R.id.btnSelectMode);
         btnUseSelected = findViewById(R.id.btnUseSelected);
         sectionPermission = findViewById(R.id.sectionPermission);
@@ -604,6 +620,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             refreshUi();
         });
         btnUpdateInstall.setOnClickListener(v -> onUpdateInstallClicked());
+        btnCheckUpdates.setOnClickListener(v -> onCheckUpdatesClicked());
         btnUpdateSkip.setOnClickListener(v -> {
             UpdateCheck.Info info = UpdateCheck.pendingUpdate(this);
             if (info != null) UpdateCheck.skip(this, info.versionCode);
@@ -716,6 +733,16 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         // theirs where they are created.
         PressFx.attachToTree(findViewById(android.R.id.content));
 
+        // The About card names the version that is really
+        // installed, read from the package itself — the text
+        // typed into the layout went stale once (it said 0.1
+        // all through the 0.2 build).
+        try {
+            tvAboutVersion.setText("Version " + getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName);
+        } catch (Exception ignored) {
+        }
+
         refreshBatteryCard();
         refreshUi();
     }
@@ -732,10 +759,18 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         refreshFileAccessAsync(null);
         refreshBatteryCard();
         refreshUi();
+        // A pending update whose popup has not been shown yet
+        // gets it now — posted, so the window is fully back
+        // before the dialog goes up.
+        scrollContent.post(this::maybeShowUpdatePopup);
         // Update check: at most once a day, online only, and
         // entirely on its own thread (see UpdateCheck). A find
-        // simply makes the update card appear on Home.
-        UpdateCheck.maybeCheck(this, () -> runOnUiThread(this::refreshUi));
+        // makes the update card appear on Home and, the first
+        // time, pops the announcement up.
+        UpdateCheck.maybeCheck(this, () -> runOnUiThread(() -> {
+            refreshUi();
+            maybeShowUpdatePopup();
+        }));
     }
 
     @Override
@@ -756,6 +791,9 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     @Override
     protected void onStop() {
+        // The update popup belongs to the visible app; it never
+        // lingers over whatever the user moved on to.
+        dismissUpdatePopup();
         // Bo never animates (or invalidates) while the app is away.
         mascot.setHostRunning(false);
         mascotMini.setHostRunning(false);
@@ -765,7 +803,13 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     @Override
     public void onStateChanged() {
-        runOnUiThread(this::refreshUi);
+        runOnUiThread(() -> {
+            refreshUi();
+            // A job that just finished (or paused) may have been
+            // holding back the update popup; offer it now. While
+            // the job runs this is a no-op (see UpdatePopupPolicy).
+            maybeShowUpdatePopup();
+        });
     }
 
     // ------------------------------------------------------------------
@@ -3368,6 +3412,207 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             btnUpdateInstall.setText(info.downloadUrl == null || info.downloadUrl.isEmpty()
                     ? "Get it from ZiiJhay Hub" : "Download and install");
         }
+    }
+
+    /**
+     * Offers the update popup when it is due (the decision itself
+     * is UpdatePopupPolicy's): a pending update whose popup has
+     * not been shown yet, with no job running. Called when the
+     * app opens, when a check finds something, and whenever the
+     * job state changes — so a popup held back by a running job
+     * appears as soon as the job ends, and never during one.
+     * Anything that owns the screen right now (a tutorial, the
+     * game-folder flow, the popup itself, an update download, a
+     * manual check in flight) also holds it back; it is simply
+     * offered again at the next call.
+     */
+    private void maybeShowUpdatePopup() {
+        if (updatePopupOpen || updateDownloading || updateChecking) return;
+        if (isFinishing() || isDestroyed()) return;
+        if (gameFlowOpen) return;
+        if (sectionTutorialShizuku.getVisibility() == View.VISIBLE
+                || sectionTutorialRoot.getVisibility() == View.VISIBLE) return;
+        UpdateCheck.Info info = UpdateCheck.pendingUpdate(this);
+        boolean running = ExtractionState.get().status
+                == ExtractionState.Status.RUNNING;
+        if (!UpdatePopupPolicy.due(info == null ? 0 : info.versionCode,
+                UpdateCheck.popupShownVersion(this), running)) return;
+        showUpdatePopup(info);
+    }
+
+    /**
+     * The popup itself: an iOS-style rounded card over the dimmed
+     * app — the app's name and the new version, the what's-new
+     * text, and Update now / Later. The version is marked as
+     * shown before the popup appears, so it can never pop twice
+     * for the same version, however the app is closed afterwards.
+     * "Later" loses nothing: the Home card keeps the update.
+     */
+    private void showUpdatePopup(final UpdateCheck.Info info) {
+        UpdateCheck.markPopupShown(this, info.versionCode);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.card_bg);
+        card.setElevation(dp(8));
+        int pad = dp(24);
+        card.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        String name = info.versionName == null || info.versionName.isEmpty()
+                ? "" : " v" + info.versionName;
+        title.setText("Update found — ZiiJhayHatch" + name);
+        title.setTextColor(themeColor(R.attr.appInk));
+        title.setTextSize(20);
+        title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
+        card.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText(info.whatsNew == null || info.whatsNew.isEmpty()
+                ? "A newer version of ZiiJhayHatch is ready."
+                : info.whatsNew);
+        body.setTextColor(themeColor(R.attr.appInkSoft));
+        body.setTextSize(15);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = dp(8);
+        card.addView(body, bodyLp);
+
+        Button btnNow = new Button(this);
+        btnNow.setText("Update now");
+        btnNow.setBackgroundResource(R.drawable.btn_primary);
+        btnNow.setTextColor(themeColor(R.attr.appAccentInk));
+        btnNow.setTextSize(18);
+        btnNow.setMinHeight(dp(56));
+        LinearLayout.LayoutParams nowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        nowLp.topMargin = dp(16);
+        card.addView(btnNow, nowLp);
+
+        Button btnLater = new Button(this);
+        btnLater.setText("Later");
+        btnLater.setBackgroundResource(R.drawable.btn_soft);
+        btnLater.setTextColor(themeColor(R.attr.appInk));
+        btnLater.setTextSize(16);
+        btnLater.setMinHeight(dp(50));
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        laterLp.topMargin = dp(10);
+        card.addView(btnLater, laterLp);
+
+        FrameLayout root = new FrameLayout(this);
+        int side = dp(28);
+        root.setPadding(side, 0, side, 0);
+        root.addView(card);
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.setOnDismissListener(d -> {
+            updatePopupOpen = false;
+            if (updateDialog == dialog) updateDialog = null;
+        });
+        btnNow.setOnClickListener(v -> {
+            dialog.dismiss();
+            // The download's progress lives on the Home card, so
+            // go there first, then run the usual flow (download,
+            // safety check, installer).
+            if (currentTab != TAB_HOME) setTab(TAB_HOME);
+            onUpdateInstallClicked();
+        });
+        btnLater.setOnClickListener(v -> dialog.dismiss());
+        PressFx.attachToTree(root);
+
+        updateDialog = dialog;
+        updatePopupOpen = true;
+        dialog.show();
+        if (PressFx.animationsEnabled()) {
+            card.setAlpha(0f);
+            card.setScaleX(0.94f);
+            card.setScaleY(0.94f);
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(200).setInterpolator(easeOut).start();
+        }
+    }
+
+    /** Takes the update popup down, if it is up. */
+    private void dismissUpdatePopup() {
+        if (updateDialog != null) {
+            try {
+                updateDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            updateDialog = null;
+        }
+        updatePopupOpen = false;
+    }
+
+    /**
+     * Settings → Check for updates: a check the user asked for,
+     * so it runs at once (no once-a-day limit) and always
+     * answers — the popup when an update is found, a plain line
+     * under the button otherwise.
+     */
+    private void onCheckUpdatesClicked() {
+        if (updateChecking) return;
+        updateChecking = true;
+        btnCheckUpdates.setEnabled(false);
+        tvUpdateCheckStatus.setVisibility(View.VISIBLE);
+        tvUpdateCheckStatus.setText("Checking…");
+        UpdateCheck.checkNow(this, result -> runOnUiThread(() -> {
+            updateChecking = false;
+            btnCheckUpdates.setEnabled(true);
+            refreshUi();
+            switch (result) {
+                case FOUND: {
+                    UpdateCheck.Info info = UpdateCheck.pendingUpdate(this);
+                    boolean running = ExtractionState.get().status
+                            == ExtractionState.Status.RUNNING;
+                    String name = info == null || info.versionName == null
+                            || info.versionName.isEmpty()
+                            ? "" : " v" + info.versionName;
+                    if (info != null && !running && !updatePopupOpen
+                            && UpdateCheck.popupShownVersion(this)
+                                    != info.versionCode) {
+                        // The popup is the answer.
+                        tvUpdateCheckStatus.setVisibility(View.GONE);
+                        showUpdatePopup(info);
+                    } else if (running) {
+                        tvUpdateCheckStatus.setText("Update found — ZiiJhayHatch"
+                                + name + " is ready. It will pop up when the "
+                                + "current job finishes.");
+                    } else {
+                        // This version's popup was already shown
+                        // once; the Home card still offers it.
+                        tvUpdateCheckStatus.setText("ZiiJhayHatch" + name
+                                + " is ready — the update card is on the "
+                                + "Home tab.");
+                    }
+                    break;
+                }
+                case LATEST:
+                    tvUpdateCheckStatus.setText("You have the latest version.");
+                    break;
+                case OFFLINE:
+                    tvUpdateCheckStatus.setText("You are offline, so the check "
+                            + "could not be made. Connect to the internet and "
+                            + "try again.");
+                    break;
+                default:
+                    tvUpdateCheckStatus.setText("The check did not work. "
+                            + "Please try again later.");
+                    break;
+            }
+        }));
     }
 
     private void onUpdateInstallClicked() {
