@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating frosted bar: semi-transparent surface + hairline edge.
+     (True backdrop blur is not available to views inside a window on
+     Android, so the frosted look is a translucent fill + soft shadow
+     from elevation — on every API level.) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="30dp" />
+    <solid android:color="?attr/appBarBg" />
+    <stroke
+        android:width="1dp"
+        android:color="?attr/appLine" />
+</shape>
