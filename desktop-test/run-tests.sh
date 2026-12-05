@@ -24,7 +24,7 @@ javac -encoding UTF-8 -d "$OUT" \
     $SRC/ArchiveFile.java $SRC/RafArchiveFile.java $SRC/SpaceExtractor.java \
     $SRC/OutputSink.java $SRC/FileOutputSink.java $SRC/Friendly.java \
     $SRC/EntryGroups.java $SRC/SimpleArchive.java $SRC/SevenZip.java \
-    $SRC/RarArchive.java $SRC/PrivProtocol.java $SRC/PrivServer.java \
+    $SRC/RarArchive.java $SRC/Lzma.java $SRC/PrivProtocol.java $SRC/PrivServer.java \
     $SRC/PrivClient.java $SRC/PrivBackend.java $SRC/FileBackend.java \
     $SRC/RootBackend.java $SRC/RootHelperMain.java $SRC/PrivOutputSink.java \
     $SRC/GameFolders.java \

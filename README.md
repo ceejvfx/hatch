@@ -1,5 +1,3 @@
-<img src="logo/ziiJhayHatch-icon-primary.svg" alt="ZiiJhayHatch icon" width="110">
-
 # ZiiJhayHatch
 
 An Android app for phones with very little free space. It opens ZIP
@@ -7,9 +5,9 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. ZiiJhayHatch does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.1 (prototype)
+- Version: 0.2 (prototype)
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 240,188 bytes (about 235 KB)** — one bundled font
+- **APK size: 248,380 bytes (about 243 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). The only library code inside is the
@@ -71,6 +69,13 @@ than the one installed, a card appears on the Home tab:
   installed, or says plainly "Get it from ZiiJhay Hub";
 - **Skip for now** — that exact version never prompts again;
   a higher one still will.
+
+When the catalogue entry carries a **sha256**, the downloaded
+file is hashed and compared before the installer ever sees it.
+A file that does not match is deleted, and the card says so
+plainly: "The downloaded file did not pass its safety check, so
+it was not installed. Please try again." Entries without a
+sha256 download exactly as before.
 
 Two permissions exist only for this feature, and for nothing
 else in the app: `INTERNET` (the once-a-day catalogue read and
@@ -255,7 +260,7 @@ library), confined to the app's own cache folder.
 | Format | Listing | Extraction | Notes |
 | --- | --- | --- | --- |
 | ZIP | Full | **Full, with shrinking** (STORED + DEFLATED) | The original technique: reverse order, CRC check per file, truncate after each verified file. Classic ZIP only — no ZIP64, no encryption, no multi-disk (clear error instead). |
-| 7z | Full for plain headers; headers packed with Copy are read too | **Stored (Copy) folders only** | Files packed with LZMA, LZMA2, BCJ, BCJ2, BZip2, PPMd or Delta are listed with the method named and marked not supported yet. A header itself packed with LZMA/LZMA2 (py7zr does this) is reported plainly ("The list inside this 7z file is itself packed with LZMA2…"). 7zAES (password) files are named as password-protected. Extraction never shrinks a 7z; per-file CRC32 checks still apply. |
+| 7z | **Full** — plain headers, and headers packed with Copy, LZMA or LZMA2 (what 7-Zip and py7zr write by default) are all read | **Stored (Copy), LZMA and LZMA2 folders** — solid and non-solid | LZMA/LZMA2 decoding is the app's own pure-Java decoder (`Lzma.java`, written from the public LZMA specification — no library added, proven byte-for-byte against py7zr-made archives; see the proof section). Folders that chain a converter or another method (BCJ, BCJ2, BZip2, PPMd, Delta — e.g. py7zr's own default filter set chains BCJ after LZMA2) are listed with the method named and marked not supported yet. 7zAES (password) files are named as password-protected. Extraction never shrinks a 7z; per-file CRC32 checks still apply. |
 | RAR (4 and 5) | Full | **Store-method files only** | Compressed entries (RAR4 methods 0x31–0x35, RAR5 methods 1–5) are listed with the method named and marked not supported yet — RAR compression is proprietary and no correct pure-Java decoder exists to bundle. Password-protected entries and split (multi-volume) entries are likewise listed, not extracted. RAR4 names stored in the extra Unicode form are shown in their plain form. Header CRCs are not verified; every extracted file's data CRC32 is. |
 
 Nothing in the app claims support it does not have: unsupported
@@ -307,12 +312,23 @@ The newer features have their own proofs, all run by
 5. **7z / RAR** (`SimpleTestMain`, fixtures by
    `make_fixtures.py`): a hand-built stored 7z (two Copy folders,
    substreams, a folder entry, an empty file) lists and extracts
-   SHA-256 identical; a hand-built LZMA2 7z lists with every entry
-   marked not supported; real py7zr-made files are detected and
-   their LZMA2-packed headers reported plainly; hand-built RAR 4
-   and RAR 5 archives list, their stored files extract SHA-256
-   identical, and their compressed entries are marked not
-   supported with the method named.
+   SHA-256 identical. Real py7zr-made archives — Copy, LZMA2 and
+   LZMA1, all behind py7zr's LZMA2-packed encoded headers, each
+   one solid folder holding six files including a ~3 MB
+   compressible file (with a repeat ~2.9 MB back, exercising the
+   distance decoder's align path) and a 512 KB incompressible
+   one — list and extract **every file SHA-256 identical**, CRCs
+   passing. A resume pass over the LZMA2 archive (only the last
+   three files left to do) skips the finished files inside the
+   solid folder and lands byte-exact. Hand-built fixtures with
+   real LZMA streams behind plain headers (one solid LZMA2
+   folder; non-solid LZMA1 and LZMA2, one folder per file)
+   extract identical too. py7zr's default filter set (an
+   LZMA2 + BCJ chain) lists with every entry marked not
+   supported and the BCJ link named. Hand-built RAR 4 and RAR 5
+   archives list, their stored files extract SHA-256 identical,
+   and their compressed entries are marked not supported with
+   the method named.
 6. **Game-folder destination** (`PrivDestTestMain`): a fake `su`
    launches the real `RootHelperMain` helper; a ZIP is
    shrink-extracted through the backend into a fake game's OBB
@@ -358,11 +374,9 @@ machine.
 
 ## Roadmap (planned, not in this prototype)
 
-- **Wider 7z decoding** — LZMA/LZMA2 decompression would unlock
-  most real-world 7z files (including py7zr's packed headers).
-  It needs a correct, well-tested pure-Java LZMA decoder; until
-  one can be proven against reference archives, 7z support stays
-  at the stored subset in the matrix above rather than risking
-  corrupt output.
+- **Wider 7z decoding** — done in 0.2 for LZMA/LZMA2 folders and
+  packed headers (see the matrix above). Still open: converter
+  chains (BCJ/BCJ2) and the BZip2 / PPMd / Delta methods, which
+  stay listed-but-not-extracted with the method named.
 - Auto-finding big ZIPs (former roadmap item) is now covered by the
   built-in browser's **Find Big ZIP Files** view.

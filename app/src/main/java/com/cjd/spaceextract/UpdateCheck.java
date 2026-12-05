@@ -12,10 +12,12 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 
 /**
  * The app's small self-update check.
@@ -31,7 +33,9 @@ import java.net.URL;
  * Everything here is silent on failure by design: offline, a
  * missing catalogue, or a broken one simply means no card. The
  * check never runs on the UI thread, and nothing is downloaded
- * until the user taps Download on the card.
+ * until the user taps Download on the card. When the catalogue
+ * carries a sha256 for an update, the downloaded file must match
+ * it before the installer ever sees it.
  */
 public final class UpdateCheck {
 
@@ -51,6 +55,7 @@ public final class UpdateCheck {
     private static final String PREF_FOUND_NAME = "update_found_name";
     private static final String PREF_FOUND_NEWS = "update_found_news";
     private static final String PREF_FOUND_URL = "update_found_url";
+    private static final String PREF_FOUND_SHA256 = "update_found_sha256";
 
     private UpdateCheck() {
     }
@@ -61,12 +66,31 @@ public final class UpdateCheck {
         public final String versionName;
         public final String whatsNew;
         public final String downloadUrl;
+        /** The catalogue's SHA-256 of the update file, or "" when
+         *  the catalogue does not give one (then no check runs). */
+        public final String sha256;
 
-        Info(int versionCode, String versionName, String whatsNew, String downloadUrl) {
+        Info(int versionCode, String versionName, String whatsNew,
+             String downloadUrl, String sha256) {
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.whatsNew = whatsNew;
             this.downloadUrl = downloadUrl;
+            this.sha256 = sha256 == null ? "" : sha256;
+        }
+    }
+
+    /** How a download ended: the finished file, or why not. */
+    public static final class DownloadResult {
+        /** The downloaded file, ready to install; null on failure. */
+        public final File file;
+        /** True when the file arrived whole but did not match the
+         *  catalogue's SHA-256, so it was deleted, not installed. */
+        public final boolean checksumFailed;
+
+        DownloadResult(File file, boolean checksumFailed) {
+            this.file = file;
+            this.checksumFailed = checksumFailed;
         }
     }
 
@@ -110,6 +134,7 @@ public final class UpdateCheck {
                             .putString(PREF_FOUND_NAME, found.versionName)
                             .putString(PREF_FOUND_NEWS, found.whatsNew)
                             .putString(PREF_FOUND_URL, found.downloadUrl)
+                            .putString(PREF_FOUND_SHA256, found.sha256)
                             .apply();
                 } else {
                     // The catalogue no longer offers anything newer
@@ -139,7 +164,8 @@ public final class UpdateCheck {
             return new Info(code,
                     p.getString(PREF_FOUND_NAME, ""),
                     p.getString(PREF_FOUND_NEWS, ""),
-                    p.getString(PREF_FOUND_URL, ""));
+                    p.getString(PREF_FOUND_URL, ""),
+                    p.getString(PREF_FOUND_SHA256, ""));
         } catch (Exception e) {
             return null;
         }
@@ -153,10 +179,14 @@ public final class UpdateCheck {
     /**
      * Downloads the update file into the app's cache (the folder
      * ApkProvider serves to the installer). Runs on the caller's
-     * (background) thread. Returns the finished file, or null when
-     * the download did not complete.
+     * (background) thread. When the catalogue gave a SHA-256 for
+     * this update, the finished download is hashed and compared
+     * before it is handed over: a mismatch deletes the file and
+     * reports checksumFailed, so a damaged or swapped file is
+     * never installed. With no checksum in the catalogue, the
+     * download behaves exactly as it always has.
      */
-    public static File download(Context ctx, Info info, Progress progress) {
+    public static DownloadResult download(Context ctx, Info info, Progress progress) {
         File dir = ApkProvider.downloadDir(ctx);
         File target = new File(dir, "ziijhayhatch-update.apk");
         File part = new File(dir, "ziijhayhatch-update.apk.part");
@@ -166,7 +196,7 @@ public final class UpdateCheck {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) return null;
+            if (code < 200 || code >= 300) return new DownloadResult(null, false);
             long total = conn.getContentLengthLong();
             long done = 0;
             try (InputStream in = conn.getInputStream();
@@ -179,18 +209,46 @@ public final class UpdateCheck {
                     if (progress != null) progress.onProgress(done, total);
                 }
             }
-            if (!part.isFile() || part.length() == 0) return null;
+            if (!part.isFile() || part.length() == 0) {
+                return new DownloadResult(null, false);
+            }
             if (total > 0 && part.length() != total) {
                 part.delete();
-                return null;
+                return new DownloadResult(null, false);
+            }
+            String want = info.sha256 == null ? "" : info.sha256.trim().toLowerCase();
+            if (!want.isEmpty() && !want.equals(sha256Hex(part))) {
+                part.delete();
+                return new DownloadResult(null, true);
             }
             if (target.exists()) target.delete();
-            return part.renameTo(target) ? target : null;
+            File doneFile = part.renameTo(target) ? target : null;
+            return new DownloadResult(doneFile, false);
         } catch (Exception e) {
             if (part.exists()) part.delete();
-            return null;
+            return new DownloadResult(null, false);
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** The SHA-256 of a file as lowercase hex, or null on failure. */
+    private static String sha256Hex(File file) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) digest.update(buf, 0, n);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (byte b : digest.digest()) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -237,7 +295,8 @@ public final class UpdateCheck {
                         app.optInt("versionCode", 0),
                         app.optString("versionName", ""),
                         app.optString("whatsNew", ""),
-                        app.optString("downloadUrl", ""));
+                        app.optString("downloadUrl", ""),
+                        app.optString("sha256", ""));
             }
             return null;
         } catch (Exception e) {

@@ -668,6 +668,7 @@ public class ExtractionService extends Service {
                 // yet done, keeping a map back to the saved job.
                 SimpleArchive.Listing pass = new SimpleArchive.Listing();
                 pass.format = listing.format;
+                pass.folderSources.addAll(listing.folderSources);
                 List<Integer> passIndex = new ArrayList<>();
                 for (int i = 0; i < job.entries.size(); i++) {
                     if (!job.done.get(i)) {

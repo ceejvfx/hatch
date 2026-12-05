@@ -1,6 +1,7 @@
 package com.cjd.spaceextract;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,17 +33,37 @@ public final class SimpleArchive {
         public boolean hasCrc;
         public boolean supported = true;
         public String unsupportedReason;
-        // Where this entry's bytes sit in the archive. For every
-        // supported subset the stored bytes ARE the file bytes
+        // Where this entry's bytes sit in the archive. For the
+        // stored subsets the stored bytes ARE the file bytes
         // (7z Copy coder, RAR store method), so one offset and
         // one length are all extraction needs.
         public long dataOffset;
         public long packedSize;
+        // For entries inside a compressed 7z folder: the folder's
+        // index in Listing.folderSources (or -1 when the entry's
+        // bytes are stored plainly), and this file's offset
+        // within the folder's decoded stream. The decoded stream
+        // is the folder's files back to back, in listed order,
+        // so a resumed pass can skip the files already done.
+        public int folderKey = -1;
+        public long offsetInFolder;
+    }
+
+    /**
+     * A packed folder whose decoded bytes are the concatenation
+     * of its files, in listed order. Implemented by the format
+     * readers (today: 7z folders packed with LZMA or LZMA2).
+     */
+    public interface FolderSource {
+        InputStream open(ArchiveFile file) throws IOException;
     }
 
     public static final class Listing {
         public int format;
         public final List<SEntry> entries = new ArrayList<>();
+        /** Decoders for compressed folders, by folder index;
+         *  null where a folder needs none. */
+        public final List<FolderSource> folderSources = new ArrayList<>();
         /** Set when the archive cannot even be listed. */
         public String archiveProblem;
 
@@ -155,49 +176,106 @@ public final class SimpleArchive {
             throws IOException, StoppedException {
         Result result = new Result();
         byte[] buf = new byte[64 * 1024];
-        for (SEntry e : listing.entries) {
-            if (listener != null && listener.shouldStop()) {
-                throw new StoppedException();
-            }
-            if (e.directory) {
-                sink.makeDirs(e.name);
-                result.entries.add(new EntryResult(e.name, true, 0));
-                if (listener != null) listener.onEntryDone(e, true, 0);
-                continue;
-            }
-            if (!e.supported) {
-                result.entries.add(new EntryResult(e.name, false, 0));
-                if (listener != null) listener.onEntryDone(e, true, 0);
-                continue;
-            }
-            if (listener != null) listener.onEntryStart(e);
-            long written = 0;
-            CRC32 crc = new CRC32();
-            try (OutputStream out = sink.open(e.name)) {
-                long pos = e.dataOffset;
-                long left = e.packedSize;
-                while (left > 0) {
-                    int want = (int) Math.min(buf.length, left);
-                    int n = file.read(pos, buf, 0, want);
-                    if (n <= 0) throw new IOException("Archive ends early in " + e.name);
-                    out.write(buf, 0, n);
-                    crc.update(buf, 0, n);
-                    pos += n;
-                    left -= n;
-                    written += n;
+        int activeFolder = -1;
+        InputStream folderIn = null;
+        long folderPos = 0;
+        try {
+            for (SEntry e : listing.entries) {
+                if (listener != null && listener.shouldStop()) {
+                    throw new StoppedException();
                 }
+                if (e.directory) {
+                    sink.makeDirs(e.name);
+                    result.entries.add(new EntryResult(e.name, true, 0));
+                    if (listener != null) listener.onEntryDone(e, true, 0);
+                    continue;
+                }
+                if (!e.supported) {
+                    result.entries.add(new EntryResult(e.name, false, 0));
+                    if (listener != null) listener.onEntryDone(e, true, 0);
+                    continue;
+                }
+                if (listener != null) listener.onEntryStart(e);
+                long written = 0;
+                CRC32 crc = new CRC32();
+                try (OutputStream out = sink.open(e.name)) {
+                    if (e.folderKey >= 0) {
+                        if (e.folderKey != activeFolder) {
+                            if (folderIn != null) folderIn.close();
+                            FolderSource source = e.folderKey < listing.folderSources.size()
+                                    ? listing.folderSources.get(e.folderKey) : null;
+                            if (source == null) {
+                                throw new IOException(
+                                        "This archive's layout is not supported yet.");
+                            }
+                            folderIn = source.open(file);
+                            activeFolder = e.folderKey;
+                            folderPos = 0;
+                        }
+                        // A resumed pass starts partway into the
+                        // folder: decode and drop the files that
+                        // are already done.
+                        while (folderPos < e.offsetInFolder) {
+                            int want = (int) Math.min(buf.length,
+                                    e.offsetInFolder - folderPos);
+                            int n = folderIn.read(buf, 0, want);
+                            if (n <= 0) {
+                                throw new IOException(
+                                        "Archive ends early in " + e.name);
+                            }
+                            folderPos += n;
+                        }
+                        long left = e.size;
+                        while (left > 0) {
+                            int want = (int) Math.min(buf.length, left);
+                            int n = folderIn.read(buf, 0, want);
+                            if (n <= 0) {
+                                throw new IOException(
+                                        "Archive ends early in " + e.name);
+                            }
+                            out.write(buf, 0, n);
+                            crc.update(buf, 0, n);
+                            left -= n;
+                            written += n;
+                            folderPos += n;
+                        }
+                    } else {
+                        long pos = e.dataOffset;
+                        long left = e.packedSize;
+                        while (left > 0) {
+                            int want = (int) Math.min(buf.length, left);
+                            int n = file.read(pos, buf, 0, want);
+                            if (n <= 0) {
+                                throw new IOException(
+                                        "Archive ends early in " + e.name);
+                            }
+                            out.write(buf, 0, n);
+                            crc.update(buf, 0, n);
+                            pos += n;
+                            left -= n;
+                            written += n;
+                        }
+                    }
+                }
+                boolean ok = written == e.size
+                        && (!e.hasCrc || crc.getValue() == e.crc);
+                if (!ok) {
+                    try {
+                        sink.delete(e.name);
+                    } catch (IOException ignored) {
+                    }
+                    if (result.failedEntry == null) result.failedEntry = e.name;
+                }
+                result.entries.add(new EntryResult(e.name, ok, ok ? written : 0));
+                if (listener != null) listener.onEntryDone(e, ok, ok ? written : 0);
             }
-            boolean ok = written == e.size
-                    && (!e.hasCrc || crc.getValue() == e.crc);
-            if (!ok) {
+        } finally {
+            if (folderIn != null) {
                 try {
-                    sink.delete(e.name);
+                    folderIn.close();
                 } catch (IOException ignored) {
                 }
-                if (result.failedEntry == null) result.failedEntry = e.name;
             }
-            result.entries.add(new EntryResult(e.name, ok, ok ? written : 0));
-            if (listener != null) listener.onEntryDone(e, ok, ok ? written : 0);
         }
         result.success = true;
         return result;

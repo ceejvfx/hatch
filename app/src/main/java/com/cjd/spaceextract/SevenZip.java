@@ -1,6 +1,8 @@
 package com.cjd.spaceextract;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,13 +11,13 @@ import java.util.List;
 /**
  * A reader for the 7z container format, following 7zFormat.txt
  * (LZMA SDK, format description 18.06). It parses the signature
- * header, the (possibly Copy-packed) header, the streams info
+ * header, the (possibly packed) header, the streams info
  * and the file list, and maps every file to the bytes that hold
- * it. Only folders packed with the Copy coder (stored data) can
- * be extracted — for anything else the files are still listed
- * with names, sizes and CRCs, and each entry says why it cannot
- * be opened yet. LZMA / LZMA2 decoding is NOT implemented; see
- * the README support matrix.
+ * it. Folders packed with the Copy coder (stored data) are read
+ * back directly; folders packed with a single LZMA or LZMA2
+ * coder are decoded by {@link Lzma}. Anything else is still
+ * listed with names, sizes and CRCs, and each entry says why it
+ * cannot be opened yet — see the README support matrix.
  */
 final class SevenZip {
 
@@ -52,6 +54,7 @@ final class SevenZip {
         byte[] id;
         long numIn = 1;
         long numOut = 1;
+        byte[] props;
     }
 
     private static final class Folder {
@@ -71,6 +74,26 @@ final class SevenZip {
                     && coders.get(0).id[0] == 0 && numPackedStreams == 1;
         }
 
+        boolean isLzma() {
+            return coders.size() == 1
+                    && Arrays.equals(coders.get(0).id, new byte[]{0x03, 0x01, 0x01});
+        }
+
+        boolean isLzma2() {
+            return coders.size() == 1
+                    && Arrays.equals(coders.get(0).id, new byte[]{0x21});
+        }
+
+        /** True when this folder's bytes can be produced:
+         *  stored, or a single LZMA / LZMA2 coder whose
+         *  properties parse. */
+        boolean decodable() {
+            if (isCopy()) return true;
+            if (isLzma()) return Lzma.lzma1Props(coders.get(0).props) != null;
+            if (isLzma2()) return Lzma.lzma2DictSize(coders.get(0).props) >= 0;
+            return false;
+        }
+
         boolean isAes() {
             for (Coder c : coders) {
                 if (Arrays.equals(c.id, new byte[]{0x06, (byte) 0xF1, 0x07, 0x01})) {
@@ -82,7 +105,13 @@ final class SevenZip {
 
         String codecName() {
             if (coders.isEmpty()) return "an unknown method";
-            return codecName(coders.get(0).id);
+            if (coders.size() == 1) return codecName(coders.get(0).id);
+            StringBuilder sb = new StringBuilder();
+            for (Coder coder : coders) {
+                if (sb.length() > 0) sb.append(" + ");
+                sb.append(codecName(coder.id));
+            }
+            return sb.toString();
         }
 
         static String codecName(byte[] id) {
@@ -255,8 +284,11 @@ final class SevenZip {
         return listing;
     }
 
-    /** The encoded header can only be read back when it was
-     *  packed with the Copy coder. Returns its bytes, or null. */
+    /** The encoded header can be read back when its folder is
+     *  decodable (Copy, LZMA or LZMA2). Returns its bytes, or
+     *  null when the folder uses a method not supported yet. A
+     *  decodable folder whose data turns out damaged raises
+     *  IOException instead, like any other broken header. */
     private static byte[] decodeEncodedHeader(ArchiveFile file, StreamsInfo si)
             throws IOException {
         if (si == null || si.folders.size() != 1 || si.packSizes == null
@@ -264,12 +296,56 @@ final class SevenZip {
             return null;
         }
         Folder f = si.folders.get(0);
-        if (!f.isCopy()) return null;
+        if (!f.decodable()) return null;
         long size = f.unpackSize();
         if (size < 1 || size > MAX_HEADER_SIZE) return null;
-        byte[] out = new byte[(int) size];
-        readFully(file, SIG_HEADER_SIZE + si.packPos, out);
-        return out;
+        long dataAt = SIG_HEADER_SIZE + si.packPos;
+        if (f.isCopy()) {
+            byte[] out = new byte[(int) size];
+            readFully(file, dataAt, out);
+            return out;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        try (InputStream in = folderSource(f, dataAt).open(file)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf, 0, buf.length)) > 0) {
+                out.write(buf, 0, n);
+                crc.update(buf, 0, n);
+                if (out.size() > size) return null;
+            }
+        }
+        if (out.size() != size) return null;
+        if (f.crc != null && crc.getValue() != f.crc) return null;
+        return out.toByteArray();
+    }
+
+    /** Builds the decoder stream for one compressed folder.
+     *  The caller has already checked {@link Folder#decodable}. */
+    private static SimpleArchive.FolderSource folderSource(
+            final Folder folder, final long dataOffset) {
+        final Coder coder = folder.coders.get(0);
+        final boolean lzma2 = folder.isLzma2();
+        final byte[] props = coder.props;
+        final long packedSize = folder.packedSize;
+        final long unpackSize = folder.unpackSize();
+        return new SimpleArchive.FolderSource() {
+            @Override
+            public InputStream open(ArchiveFile file) throws IOException {
+                InputStream region = Lzma.regionInput(file, dataOffset, packedSize);
+                if (lzma2) {
+                    return Lzma.newLzma2Stream(region,
+                            Lzma.lzma2DictSize(props), unpackSize);
+                }
+                long[] p = Lzma.lzma1Props(props);
+                if (p == null) {
+                    throw new IOException("This 7z file's LZMA settings look damaged");
+                }
+                return Lzma.newLzmaStream(region, (int) p[0], (int) p[1],
+                        (int) p[2], p[3], unpackSize);
+            }
+        };
     }
 
     private static void parseHeader(ArchiveFile file, Cursor c,
@@ -459,7 +535,11 @@ final class SevenZip {
                 coder.numOut = c.readU64();
             }
             if (hasAttrs) {
-                c.skip(c.readU64());
+                long attrSize = c.readU64();
+                if (attrSize < 0 || attrSize > 1024) {
+                    throw new IOException("This 7z file's header looks damaged");
+                }
+                coder.props = c.readBytes((int) attrSize);
             }
             totalIn += coder.numIn;
             totalOut += coder.numOut;
@@ -481,7 +561,9 @@ final class SevenZip {
 
     private static FilesInfo parseFilesInfo(Cursor c) throws IOException {
         FilesInfo fi = new FilesInfo();
-        c.readU64(); // the whole FilesInfo size; properties are sized too
+        // FilesInfo is NumFiles, then sized properties; there is
+        // no total-size field (7zFormat.txt). Real-world writers
+        // (7-Zip, py7zr) lay it out exactly this way.
         long num = c.readU64();
         if (num < 0 || num > 10_000_000) {
             throw new IOException("This 7z file's header looks damaged");
@@ -591,7 +673,6 @@ final class SevenZip {
             long size = folderSubSizes[subAt];
             e.size = size;
             e.packedSize = size;
-            e.dataOffset = folderDataAt + offsetInFolder;
             Long crc = subCrcOf(si, folderIdx, folder, subAt);
             if (crc != null) {
                 e.hasCrc = true;
@@ -601,7 +682,20 @@ final class SevenZip {
                 e.supported = false;
                 e.unsupportedReason = "This 7z file is protected with a password, "
                         + "which is not supported yet.";
-            } else if (!folder.isCopy()) {
+            } else if (folder.isCopy()) {
+                e.dataOffset = folderDataAt + offsetInFolder;
+            } else if (folder.decodable()) {
+                e.folderKey = folderIdx;
+                e.offsetInFolder = offsetInFolder;
+                e.dataOffset = folderDataAt;
+                while (listing.folderSources.size() <= folderIdx) {
+                    listing.folderSources.add(null);
+                }
+                if (listing.folderSources.get(folderIdx) == null) {
+                    listing.folderSources.set(folderIdx,
+                            folderSource(folder, folderDataAt));
+                }
+            } else {
                 e.supported = false;
                 e.unsupportedReason = "This 7z file packs its files with "
                         + folder.codecName() + ", which is not supported yet.";

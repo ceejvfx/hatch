@@ -11,13 +11,19 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Desktop proof for the 7z / RAR support (item 6):
+ * Desktop proof for the 7z / RAR support:
  *
- *   - the stored (Copy) 7z made by py7zr lists and extracts, every
+ *   - the hand-built stored (Copy) 7z lists and extracts, every
  *     file SHA-256 identical to the payload it was made from;
- *   - the LZMA2 7z made by py7zr lists fine, but every entry is
- *     marked not supported with an LZMA2 reason, and extracting it
- *     writes nothing;
+ *   - the three py7zr archives (Copy, LZMA2, LZMA1 — all with
+ *     py7zr's LZMA2-packed encoded header) list and extract,
+ *     every file SHA-256 identical, including a ~3 MB
+ *     compressible file (with a repeat ~2.9 MB back, exercising
+ *     the distance decoder's align path) and a 512 KB
+ *     incompressible one in the same solid folders;
+ *   - the hand-built real-LZMA fixtures (one solid LZMA2 folder
+ *     behind a plain header, and non-solid LZMA1 / LZMA2
+ *     archives with one folder per file) extract identically;
  *   - the hand-built RAR 4 and RAR 5 archives list; their stored
  *     files extract SHA-256 identical, and the compressed entries
  *     are marked not supported.
@@ -66,6 +72,11 @@ public class SimpleTestMain {
             int eq = line.indexOf('=');
             if (eq > 0) expected.put(line.substring(0, eq), line.substring(eq + 1));
         }
+        Map<String, String> expectedAll = new HashMap<>();
+        for (String line : Files.readAllLines(new File(fix, "expected_all.txt").toPath())) {
+            int eq = line.indexOf('=');
+            if (eq > 0) expectedAll.put(line.substring(0, eq), line.substring(eq + 1));
+        }
 
         System.out.println("### 7z stored (Copy), plain header, hand-built");
         File f7 = new File(fix, "test_plain.7z");
@@ -94,13 +105,100 @@ public class SimpleTestMain {
                     "7z file identical: " + want.getKey());
         }
 
-        System.out.println("### 7z from py7zr (its header is LZMA2-packed)");
-        File f7p = new File(fix, "test_stored.7z");
-        SimpleArchive.Listing l7p;
-        l7p = SimpleArchive.list(new RafArchiveFile(f7p), SimpleArchive.FORMAT_7Z);
-        check(l7p.archiveProblem != null && l7p.archiveProblem.contains("LZMA2"),
-                "py7zr file reports its packed header plainly ("
-                        + l7p.archiveProblem + ")");
+        // The py7zr archives: encoded (LZMA2-packed) headers, one
+        // solid folder each, all six payloads including the big
+        // ones. Each must list, mark everything supported, and
+        // extract byte-for-byte.
+        String[][] py7zrCases = {
+                {"test_stored.7z", "Copy"},
+                {"test_lzma2.7z", "LZMA2"},
+                {"test_lzma1.7z", "LZMA1"},
+        };
+        for (String[] kase : py7zrCases) {
+            System.out.println("### 7z from py7zr (" + kase[1]
+                    + ", encoded header)");
+            File fa = new File(fix, kase[0]);
+            SimpleArchive.Listing la;
+            la = SimpleArchive.list(new RafArchiveFile(fa),
+                    SimpleArchive.FORMAT_7Z);
+            check(la.archiveProblem == null,
+                    kase[1] + ": lists through its encoded header ("
+                            + la.archiveProblem + ")");
+            boolean allSup = true;
+            for (SimpleArchive.SEntry e : la.entries) {
+                if (!e.directory && !e.supported) allSup = false;
+            }
+            check(allSup, kase[1] + ": every file supported");
+            File outA = new File(work, "out_" + kase[0]);
+            SimpleArchive.Result ra;
+            ra = SimpleArchive.extract(new RafArchiveFile(fa), la,
+                    new FileOutputSink(outA), NOOP);
+            check(ra.success && ra.failedEntry == null,
+                    kase[1] + ": extraction succeeds, no CRC failure ("
+                            + ra.failedEntry + ")");
+            for (Map.Entry<String, String> want : expectedAll.entrySet()) {
+                File got = new File(outA, want.getKey());
+                check(got.isFile() && sha256(got).equals(want.getValue()),
+                        kase[1] + ": file identical: " + want.getKey());
+            }
+        }
+
+        // A resumed pass over the py7zr LZMA2 archive: only the
+        // last three files are still to do. The pump must decode
+        // the solid folder from its start and skip the files
+        // already done (their offsetInFolder bytes), then land
+        // exactly on the remaining files.
+        System.out.println("### 7z LZMA2 resume pass (skip done files in the folder)");
+        File fres = new File(fix, "test_lzma2.7z");
+        SimpleArchive.Listing lres;
+        lres = SimpleArchive.list(new RafArchiveFile(fres),
+                SimpleArchive.FORMAT_7Z);
+        SimpleArchive.Listing pass = new SimpleArchive.Listing();
+        pass.format = lres.format;
+        pass.folderSources.addAll(lres.folderSources);
+        int total = lres.entries.size();
+        for (int i = total - 3; i < total; i++) {
+            pass.entries.add(lres.entries.get(i));
+        }
+        File outR = new File(work, "outResume");
+        SimpleArchive.Result rres;
+        rres = SimpleArchive.extract(new RafArchiveFile(fres), pass,
+                new FileOutputSink(outR), NOOP);
+        check(rres.success && rres.failedEntry == null,
+                "resume pass succeeds (" + rres.failedEntry + ")");
+        for (int i = total - 3; i < total; i++) {
+            String name = lres.entries.get(i).name;
+            File got = new File(outR, name);
+            check(got.isFile() && sha256(got).equals(expectedAll.get(name)),
+                    "resume pass file identical: " + name);
+        }
+        check(!new File(outR, "hello.txt").exists(),
+                "resume pass did not rewrite done files");
+
+        System.out.println("### 7z from py7zr (default filters: LZMA2 + BCJ chain)");
+        File fbcj = new File(fix, "test_bcj_chain.7z");
+        SimpleArchive.Listing lbcj;
+        lbcj = SimpleArchive.list(new RafArchiveFile(fbcj),
+                SimpleArchive.FORMAT_7Z);
+        check(lbcj.archiveProblem == null,
+                "BCJ chain lists (" + lbcj.archiveProblem + ")");
+        boolean noneSupportedB = true;
+        boolean reasonNamesBcj = true;
+        for (SimpleArchive.SEntry e : lbcj.entries) {
+            if (!e.directory && e.supported) noneSupportedB = false;
+            if (!e.directory && (e.unsupportedReason == null
+                    || !e.unsupportedReason.contains("BCJ"))) {
+                reasonNamesBcj = false;
+            }
+        }
+        check(noneSupportedB, "no BCJ-chain entry claims support");
+        check(reasonNamesBcj, "reasons name the BCJ link of the chain");
+        File outB = new File(work, "outBcj");
+        SimpleArchive.Result rB;
+        rB = SimpleArchive.extract(new RafArchiveFile(fbcj), lbcj,
+                new FileOutputSink(outB), NOOP);
+        check(rB.success, "BCJ chain pass completes (all skipped)");
+        check(!new File(outB, "hello.txt").exists(), "nothing was written");
 
         System.out.println("### 7z LZMA2 folder, plain header, hand-built");
         File f7z = new File(fix, "test_plain_lzma.7z");
@@ -108,23 +206,49 @@ public class SimpleTestMain {
         l7z = SimpleArchive.list(new RafArchiveFile(f7z), SimpleArchive.FORMAT_7Z);
         check(l7z.archiveProblem == null, "LZMA2 7z lists (" + l7z.archiveProblem + ")");
         check(l7z.entries.size() == 3, "3 entries listed (got " + l7z.entries.size() + ")");
-        boolean noneSupported = true;
-        boolean reasonNamesCodec = true;
+        boolean allSupported2 = true;
         for (SimpleArchive.SEntry e : l7z.entries) {
-            if (e.supported) noneSupported = false;
-            if (e.unsupportedReason == null
-                    || !e.unsupportedReason.contains("LZMA")) {
-                reasonNamesCodec = false;
-            }
+            if (!e.supported) allSupported2 = false;
         }
-        check(noneSupported, "no LZMA2 entry claims support");
-        check(reasonNamesCodec, "reasons name the LZMA codec");
+        check(allSupported2, "every LZMA2 entry is supported");
         File outL = new File(work, "outLzma");
         SimpleArchive.Result rL;
         rL = SimpleArchive.extract(new RafArchiveFile(f7z), l7z,
                 new FileOutputSink(outL), NOOP);
-        check(rL.success, "LZMA2 pass completes (all skipped)");
-        check(!new File(outL, "hello.txt").exists(), "nothing was written");
+        check(rL.success && rL.failedEntry == null,
+                "LZMA2 extraction succeeds, no CRC failure (" + rL.failedEntry + ")");
+        for (String name : new String[]{"data/blob.bin", "hello.txt",
+                "notes/readme.md"}) {
+            File got = new File(outL, name);
+            check(got.isFile() && sha256(got).equals(expected.get(name)),
+                    "LZMA2 file identical: " + name);
+        }
+
+        System.out.println("### 7z non-solid (one folder per file), hand-built");
+        String[][] nonsolidCases = {
+                {"test_lzma1_nonsolid.7z", "LZMA1", "hello.txt", "notes/readme.md"},
+                {"test_lzma2_nonsolid.7z", "LZMA2", "hello.txt", "data/blob.bin"},
+        };
+        for (String[] kase : nonsolidCases) {
+            File fa = new File(fix, kase[0]);
+            SimpleArchive.Listing la;
+            la = SimpleArchive.list(new RafArchiveFile(fa),
+                    SimpleArchive.FORMAT_7Z);
+            check(la.archiveProblem == null,
+                    kase[1] + " non-solid lists (" + la.archiveProblem + ")");
+            File outA = new File(work, "out_" + kase[0]);
+            SimpleArchive.Result ra;
+            ra = SimpleArchive.extract(new RafArchiveFile(fa), la,
+                    new FileOutputSink(outA), NOOP);
+            check(ra.success && ra.failedEntry == null,
+                    kase[1] + " non-solid extraction succeeds ("
+                            + ra.failedEntry + ")");
+            for (int i = 2; i < kase.length; i++) {
+                File got = new File(outA, kase[i]);
+                check(got.isFile() && sha256(got).equals(expected.get(kase[i])),
+                        kase[1] + " non-solid file identical: " + kase[i]);
+            }
+        }
 
         System.out.println("### RAR 4 (hand-built)");
         File f4 = new File(fix, "test4.rar");

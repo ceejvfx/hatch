@@ -3397,7 +3397,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         tvUpdateProgress.setVisibility(View.VISIBLE);
         tvUpdateProgress.setText("Downloading…");
         new Thread(() -> {
-            File apk = UpdateCheck.download(this, info, (done, total) ->
+            UpdateCheck.DownloadResult result = UpdateCheck.download(this, info, (done, total) ->
                     runOnUiThread(() -> {
                         if (total > 0) {
                             progressUpdate.setIndeterminate(false);
@@ -3416,13 +3416,23 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 btnUpdateInstall.setEnabled(true);
                 btnUpdateSkip.setEnabled(true);
                 progressUpdate.setVisibility(View.GONE);
-                tvUpdateProgress.setVisibility(View.GONE);
-                if (apk != null) {
-                    launchApkInstaller(apk);
+                if (result.checksumFailed) {
+                    // Plainly, on the card itself: the file that
+                    // arrived is not the file the catalogue
+                    // promised, so it was deleted, not installed.
+                    tvUpdateProgress.setVisibility(View.VISIBLE);
+                    tvUpdateProgress.setText("The downloaded file did not pass "
+                            + "its safety check, so it was not installed. "
+                            + "Please try again.");
                 } else {
-                    Toast.makeText(this,
-                            "The download did not finish. Check your connection and try again.",
-                            Toast.LENGTH_LONG).show();
+                    tvUpdateProgress.setVisibility(View.GONE);
+                    if (result.file != null) {
+                        launchApkInstaller(result.file);
+                    } else {
+                        Toast.makeText(this,
+                                "The download did not finish. Check your connection and try again.",
+                                Toast.LENGTH_LONG).show();
+                    }
                 }
             });
         }, "hatch-update-download").start();
