@@ -11,6 +11,10 @@ import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.zip.Inflater;
 
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 /**
  * Space-saving ZIP extractor.
  *
@@ -35,7 +39,10 @@ import java.util.zip.Inflater;
  *  archive stays intact.
  *
  *  Supported: STORED and DEFLATED entries, classic ZIP (not ZIP64),
- *  no encryption, single-disk archives.
+ *  single-disk archives, and password-protected entries using either
+ *  traditional ZipCrypto or WinZip AES (AES-128/192/256, AE-1/AE-2).
+ *  The password is only ever held in memory by the caller and is
+ *  never written to disk by this class.
  *
  *  The core is format-facing only through the entry list: the UI asks
  *  readCentralDirectory() for the table of contents, so the same screens
@@ -49,6 +56,7 @@ public class SpaceExtractor {
 
     private static final int METHOD_STORED = 0;
     private static final int METHOD_DEFLATED = 8;
+    private static final int METHOD_AES = 99;
 
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final long PROGRESS_STEP = 256 * 1024;
@@ -66,6 +74,31 @@ public class SpaceExtractor {
         public long localHeaderOffset;
         public long dataStart;
         public boolean directory;
+        // Password protection (never the password itself).
+        public boolean encrypted;
+        public int flags;
+        public int dosTime;
+        public int aesStrength;       // 0 = not AES, 1/2/3 = 128/192/256
+        public int aesVersion;        // 1 = AE-1 (CRC kept), 2 = AE-2
+        public int actualMethod = -1; // method under AES; -1 = use method
+
+        public int effectiveMethod() {
+            return actualMethod >= 0 ? actualMethod : method;
+        }
+
+        /** Encryption overhead inside compressedSize. */
+        public long cryptoOverhead() {
+            if (!encrypted) return 0;
+            if (aesStrength > 0) {
+                int salt = aesStrength == 1 ? 8 : aesStrength == 2 ? 12 : 16;
+                return salt + 2 + 10; // salt + password check + auth code
+            }
+            return 12; // ZipCrypto header
+        }
+
+        public long payloadSize() {
+            return compressedSize - cryptoOverhead();
+        }
     }
 
     public static class EntryResult {
@@ -154,6 +187,9 @@ public class SpaceExtractor {
             }
             int flags = u16(cd, pos + 8);
             EntryInfo e = new EntryInfo();
+            e.flags = flags;
+            e.encrypted = (flags & 0x1) != 0;
+            e.dosTime = u16(cd, pos + 12);
             e.method = u16(cd, pos + 10);
             e.crc = u32(cd, pos + 16);
             e.compressedSize = u32(cd, pos + 20);
@@ -164,9 +200,6 @@ public class SpaceExtractor {
             int entryDisk = u16(cd, pos + 34);
             e.localHeaderOffset = u32(cd, pos + 42);
 
-            if ((flags & 0x1) != 0) {
-                throw new IOException("Password-protected ZIP files are not supported.");
-            }
             if (entryDisk != 0) {
                 throw new IOException("Multi-disk ZIP files are not supported.");
             }
@@ -182,6 +215,38 @@ public class SpaceExtractor {
             }
             e.name = new String(cd, pos + 46, nameLen, StandardCharsets.UTF_8);
             e.directory = e.name.endsWith("/");
+            // WinZip AES extra field (0x9901) in the central directory.
+            int extraPos = pos + 46 + nameLen;
+            int extraEnd = extraPos + extraLen;
+            while (extraPos + 4 <= extraEnd) {
+                int tag = u16(cd, extraPos);
+                int size = u16(cd, extraPos + 2);
+                if (size > extraEnd - (extraPos + 4)) break;
+                if (tag == 0x9901 && size >= 7) {
+                    e.aesVersion = u16(cd, extraPos + 4);
+                    e.aesStrength = cd[extraPos + 8] & 0xFF;
+                    e.actualMethod = u16(cd, extraPos + 9);
+                }
+                extraPos += 4 + size;
+            }
+            if (e.method == METHOD_AES && !e.encrypted) {
+                throw new IOException("ZIP file is damaged (AES entry without "
+                        + "password protection at " + e.name + ").");
+            }
+            if (e.method == METHOD_AES
+                    && (e.aesStrength < 1 || e.aesStrength > 3
+                    || (e.actualMethod != METHOD_STORED
+                    && e.actualMethod != METHOD_DEFLATED))) {
+                throw new IOException("This ZIP uses a kind of AES protection "
+                        + "Hatch cannot open yet (" + e.name + "). Nothing was "
+                        + "extracted and the ZIP was not changed.");
+            }
+            if (e.encrypted && e.method != METHOD_AES
+                    && e.method != METHOD_STORED && e.method != METHOD_DEFLATED) {
+                throw new IOException("Unsupported ZIP compression method "
+                        + e.method + " at " + e.name
+                        + ". Nothing was extracted and the ZIP was not changed.");
+            }
             entries.add(e);
 
             pos += 46 + nameLen + extraLen + commentLen;
@@ -221,6 +286,56 @@ public class SpaceExtractor {
         return max;
     }
 
+    public static boolean anyEncrypted(List<EntryInfo> entries) {
+        if (entries == null) return false;
+        for (EntryInfo e : entries) if (e.encrypted && !e.directory) return true;
+        return false;
+    }
+
+    /**
+     * Checks the password against the header of EVERY encrypted entry
+     * before anything is written or truncated. Returns true when there
+     * is nothing encrypted. A wrong password is caught here in all but
+     * a tiny fraction of cases, and any entry that still fails its CRC
+     * or AES auth code during extraction stops the job before that
+     * entry is truncated, exactly like a damaged file.
+     */
+    public static boolean verifyPassword(ArchiveFile file, List<EntryInfo> entries,
+                                         char[] password) throws IOException {
+        if (!anyEncrypted(entries)) return true;
+        if (password == null || password.length == 0) return false;
+        byte[] pw = new String(password).getBytes(StandardCharsets.UTF_8);
+        try {
+            for (EntryInfo e : entries) {
+                if (!e.encrypted || e.directory) continue;
+                if (e.payloadSize() < 0) return false;
+                if (e.aesStrength > 0) {
+                    int saltLen = e.aesStrength == 1 ? 8 : e.aesStrength == 2 ? 12 : 16;
+                    byte[] head = new byte[saltLen + 2];
+                    readFully(file, e.dataStart, head, 0, head.length);
+                    byte[] salt = new byte[saltLen];
+                    System.arraycopy(head, 0, salt, 0, saltLen);
+                    AesKeys keys = deriveAesKeys(pw, salt, e.aesStrength);
+                    if (keys.verify[0] != head[saltLen]
+                            || keys.verify[1] != head[saltLen + 1]) return false;
+                } else {
+                    byte[] head = new byte[12];
+                    readFully(file, e.dataStart, head, 0, 12);
+                    ZipCrypto zc = new ZipCrypto(pw);
+                    int last = 0;
+                    for (int i = 0; i < 12; i++) last = zc.decrypt(head[i] & 0xFF);
+                    int check = (e.flags & 0x8) != 0
+                            ? (e.dosTime >> 8) & 0xFF
+                            : (int) ((e.crc >> 24) & 0xFF);
+                    if (last != check) return false;
+                }
+            }
+            return true;
+        } finally {
+            java.util.Arrays.fill(pw, (byte) 0);
+        }
+    }
+
     // ------------------------------------------------------------------
     // Extraction
     // ------------------------------------------------------------------
@@ -228,6 +343,14 @@ public class SpaceExtractor {
     public Result extract(ArchiveFile file, OutputSink sink, ProgressListener listener)
             throws IOException {
         return extract(file, readCentralDirectory(file), sink, listener, false);
+    }
+
+    private char[] password;
+
+    /** Sets the in-memory password for the next extract/rescue call.
+     *  The caller owns the array and clears it; it is never stored. */
+    public void setPassword(char[] password) {
+        this.password = password;
     }
 
     /**
@@ -245,14 +368,27 @@ public class SpaceExtractor {
         // after earlier files have already consumed part of the ZIP.
         validateLayout(entries, file.length());
         for (EntryInfo e : entries) {
-            if (!e.directory && e.method != METHOD_STORED && e.method != METHOD_DEFLATED) {
+            if (!e.directory && e.effectiveMethod() != METHOD_STORED
+                    && e.effectiveMethod() != METHOD_DEFLATED) {
                 throw new IOException("Unsupported ZIP compression method "
                         + e.method + " at " + e.name
                         + ". Nothing was extracted and the ZIP was not changed.");
             }
-            if (e.method == METHOD_STORED && e.compressedSize != e.uncompressedSize) {
+            if (e.payloadSize() < 0) {
                 throw new IOException("ZIP file is damaged (bad size for " + e.name + ").");
             }
+            if (e.effectiveMethod() == METHOD_STORED
+                    && e.payloadSize() != e.uncompressedSize) {
+                throw new IOException("ZIP file is damaged (bad size for " + e.name + ").");
+            }
+        }
+        // Password preflight BEFORE any write or truncation.
+        if (anyEncrypted(entries) && !verifyPassword(file, entries, password)) {
+            throw new IOException(password == null || password.length == 0
+                    ? "This ZIP needs a password. Nothing was extracted and "
+                    + "the ZIP was not changed."
+                    : "That password does not open this ZIP. Nothing was "
+                    + "extracted and the ZIP was not changed.");
         }
         Result result = new Result();
         result.totalEntries = entries.size();
@@ -335,6 +471,10 @@ public class SpaceExtractor {
     public Result extractRescue(ArchiveFile file, List<EntryInfo> entries,
                                 OutputSink sink, ProgressListener listener)
             throws IOException {
+        if (anyEncrypted(entries) && !verifyPassword(file, entries, password)) {
+            throw new IOException("That password does not open this ZIP. "
+                    + "Rescue did not start and the ZIP was not changed.");
+        }
         Result result = new Result();
         result.totalEntries = entries.size();
         int index = 0;
@@ -426,6 +566,213 @@ public class SpaceExtractor {
         CrcMismatchException(String name) { super(name); }
     }
 
+    /** Decrypts one entry's payload on the fly. Plain entries pass
+     *  through unchanged. For AES the HMAC auth code is checked by
+     *  finishAuth() after the payload, before the caller truncates. */
+    private static class Decryptor {
+        private ZipCrypto zipCrypto;
+        private Cipher aes;
+        private byte[] counter = new byte[16];
+        private byte[] keystream = new byte[16];
+        private int ksPos = 16;
+        private Mac mac;
+        private long payloadLeft;
+        private long authPos;
+
+        Decryptor(ArchiveFile file, EntryInfo e, char[] password) throws IOException {
+            payloadLeft = e.payloadSize();
+            if (!e.encrypted) {
+                authPos = e.dataStart;
+                return;
+            }
+            if (password == null || password.length == 0) {
+                throw new IOException("This ZIP needs a password.");
+            }
+            byte[] pw = new String(password).getBytes(StandardCharsets.UTF_8);
+            try {
+                if (e.aesStrength > 0) {
+                    int saltLen = e.aesStrength == 1 ? 8 : e.aesStrength == 2 ? 12 : 16;
+                    byte[] head = new byte[saltLen + 2];
+                    readFully(file, e.dataStart, head, 0, head.length);
+                    byte[] salt = new byte[saltLen];
+                    System.arraycopy(head, 0, salt, 0, saltLen);
+                    AesKeys keys = deriveAesKeys(pw, salt, e.aesStrength);
+                    if (keys.verify[0] != head[saltLen]
+                            || keys.verify[1] != head[saltLen + 1]) {
+                        throw new IOException("That password does not open this ZIP.");
+                    }
+                    try {
+                        aes = Cipher.getInstance("AES/ECB/NoPadding");
+                        aes.init(Cipher.ENCRYPT_MODE,
+                                new SecretKeySpec(keys.encKey, "AES"));
+                        mac = Mac.getInstance("HmacSHA1");
+                        mac.init(new SecretKeySpec(keys.macKey, "HmacSHA1"));
+                    } catch (Exception ex) {
+                        throw new IOException("AES is not available on this phone.");
+                    } finally {
+                        java.util.Arrays.fill(keys.encKey, (byte) 0);
+                        java.util.Arrays.fill(keys.macKey, (byte) 0);
+                    }
+                    authPos = e.dataStart + saltLen + 2 + payloadLeft;
+                } else {
+                    byte[] head = new byte[12];
+                    readFully(file, e.dataStart, head, 0, 12);
+                    zipCrypto = new ZipCrypto(pw);
+                    for (int i = 0; i < 12; i++) zipCrypto.decrypt(head[i] & 0xFF);
+                    authPos = e.dataStart + 12 + payloadLeft;
+                }
+            } finally {
+                java.util.Arrays.fill(pw, (byte) 0);
+            }
+        }
+
+        long payloadStart(EntryInfo e) {
+            if (!e.encrypted) return e.dataStart;
+            if (e.aesStrength > 0) {
+                int saltLen = e.aesStrength == 1 ? 8 : e.aesStrength == 2 ? 12 : 16;
+                return e.dataStart + saltLen + 2;
+            }
+            return e.dataStart + 12;
+        }
+
+        /** Decrypts buf[off..off+len) in place. */
+        void decrypt(byte[] buf, int off, int len) {
+            if (mac != null) mac.update(buf, off, len);
+            if (zipCrypto != null) {
+                for (int i = 0; i < len; i++) {
+                    buf[off + i] = (byte) zipCrypto.decrypt(buf[off + i] & 0xFF);
+                }
+            } else if (aes != null) {
+                for (int i = 0; i < len; i++) {
+                    if (ksPos >= 16) {
+                        // WinZip AES-CTR: 128-bit little-endian counter,
+                        // starting at 1, encrypted with the key.
+                        int carry = 1;
+                        for (int k = 0; k < 16 && carry != 0; k++) {
+                            int v = (counter[k] & 0xFF) + carry;
+                            counter[k] = (byte) v;
+                            carry = v >> 8;
+                        }
+                        try {
+                            keystream = aes.doFinal(counter);
+                        } catch (Exception ex) {
+                            throw new IllegalStateException(ex);
+                        }
+                        ksPos = 0;
+                    }
+                    buf[off + i] ^= keystream[ksPos++];
+                }
+            }
+        }
+
+        /** AES auth-code check; true for plain/ZipCrypto entries. */
+        boolean finishAuth(ArchiveFile file) throws IOException {
+            if (mac == null) return true;
+            byte[] expected = new byte[10];
+            readFully(file, authPos, expected, 0, 10);
+            byte[] actual = mac.doFinal();
+            int diff = 0;
+            for (int i = 0; i < 10; i++) diff |= actual[i] ^ expected[i];
+            return diff == 0;
+        }
+    }
+
+    private static class AesKeys {
+        byte[] encKey;
+        byte[] macKey;
+        byte[] verify;
+    }
+
+    /** WinZip AES key derivation: PBKDF2-HMAC-SHA1, 1000 rounds. */
+    private static AesKeys deriveAesKeys(byte[] password, byte[] salt, int strength)
+            throws IOException {
+        int keyLen = strength == 1 ? 16 : strength == 2 ? 24 : 32;
+        byte[] dk = pbkdf2HmacSha1(password, salt, 1000, keyLen * 2 + 2);
+        AesKeys k = new AesKeys();
+        k.encKey = new byte[keyLen];
+        k.macKey = new byte[keyLen];
+        k.verify = new byte[2];
+        System.arraycopy(dk, 0, k.encKey, 0, keyLen);
+        System.arraycopy(dk, keyLen, k.macKey, 0, keyLen);
+        System.arraycopy(dk, keyLen * 2, k.verify, 0, 2);
+        java.util.Arrays.fill(dk, (byte) 0);
+        return k;
+    }
+
+    private static byte[] pbkdf2HmacSha1(byte[] password, byte[] salt,
+                                         int iterations, int dkLen) throws IOException {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA1");
+            mac.init(new SecretKeySpec(password.length == 0
+                    ? new byte[1] : password, "HmacSHA1"));
+            byte[] out = new byte[dkLen];
+            int done = 0;
+            int block = 1;
+            while (done < dkLen) {
+                mac.update(salt);
+                mac.update((byte) (block >>> 24));
+                mac.update((byte) (block >>> 16));
+                mac.update((byte) (block >>> 8));
+                mac.update((byte) block);
+                byte[] u = mac.doFinal();
+                byte[] t = u.clone();
+                for (int i = 1; i < iterations; i++) {
+                    u = mac.doFinal(u);
+                    for (int k = 0; k < t.length; k++) t[k] ^= u[k];
+                }
+                int take = Math.min(t.length, dkLen - done);
+                System.arraycopy(t, 0, out, done, take);
+                done += take;
+                block++;
+            }
+            return out;
+        } catch (Exception e) {
+            throw new IOException("Password checking is not available here.");
+        }
+    }
+
+    /** Traditional PKWARE stream cipher (ZipCrypto). */
+    static class ZipCrypto {
+        private static final int[] CRC_TABLE = buildTable();
+        private int key0 = 0x12345678;
+        private int key1 = 0x23456789;
+        private int key2 = 0x34567890;
+
+        private static int[] buildTable() {
+            int[] table = new int[256];
+            for (int i = 0; i < 256; i++) {
+                int c = i;
+                for (int k = 0; k < 8; k++) {
+                    c = (c & 1) != 0 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+                }
+                table[i] = c;
+            }
+            return table;
+        }
+
+        private static int crc32(int crc, int b) {
+            return CRC_TABLE[(crc ^ b) & 0xFF] ^ (crc >>> 8);
+        }
+
+        ZipCrypto(byte[] password) {
+            for (byte b : password) update(b & 0xFF);
+        }
+
+        private void update(int plain) {
+            key0 = crc32(key0, plain);
+            key1 = key1 + (key0 & 0xFF);
+            key1 = key1 * 134775813 + 1;
+            key2 = crc32(key2, (key1 >>> 24) & 0xFF);
+        }
+
+        int decrypt(int cipher) {
+            int temp = key2 | 2;
+            int plain = cipher ^ (((temp * (temp ^ 1)) >>> 8) & 0xFF);
+            update(plain);
+            return plain;
+        }
+    }
+
     private long extractEntry(ArchiveFile file, EntryInfo e, OutputSink sink,
                               ProgressListener listener)
             throws IOException, CrcMismatchException {
@@ -439,9 +786,14 @@ public class SpaceExtractor {
             throw new IOException("Unsafe file name inside ZIP: " + e.name);
         }
 
-        if (e.method != METHOD_STORED && e.method != METHOD_DEFLATED) {
+        int method = e.effectiveMethod();
+        if (method != METHOD_STORED && method != METHOD_DEFLATED) {
             throw new IOException("Unsupported ZIP compression method " + e.method + " at " + e.name);
         }
+        if (e.payloadSize() < 0) {
+            throw new IOException("ZIP file is damaged (bad size for " + e.name + ").");
+        }
+        Decryptor decryptor = new Decryptor(file, e, password);
         CRC32 crc = new CRC32();
         long written = 0;
         long lastReport = 0;
@@ -449,27 +801,31 @@ public class SpaceExtractor {
         byte[] outBuf = new byte[BUFFER_SIZE];
 
         try (OutputStream out = sink.open(rel)) {
-            if (e.method == METHOD_STORED) {
-                long remaining = e.compressedSize;
-                long pos = e.dataStart;
+            if (method == METHOD_STORED) {
+                long remaining = e.payloadSize();
+                long pos = decryptor.payloadStart(e);
                 while (remaining > 0) {
                     int want = (int) Math.min(inBuf.length, remaining);
                     int n = file.read(pos, inBuf, 0, want);
                     if (n < 0) throw new IOException("ZIP file ended unexpectedly at " + e.name);
                     pos += n;
                     remaining -= n;
+                    decryptor.decrypt(inBuf, 0, n);
                     out.write(inBuf, 0, n);
                     crc.update(inBuf, 0, n);
                     written += n;
+                    if (written > e.uncompressedSize) {
+                        throw new CrcMismatchException(e.name);
+                    }
                     if (listener != null && written - lastReport >= PROGRESS_STEP) {
                         lastReport = written;
                         listener.onEntryProgress(e.name, written, e.uncompressedSize);
                     }
                 }
-            } else if (e.method == METHOD_DEFLATED) {
-                Inflater inflater = new Inflater(true); // raw deflate, no wrapper
-                long pos = e.dataStart;
-                long remaining = e.compressedSize;
+            } else {
+                Inflater inflater = new Inflater(true);
+                long pos = decryptor.payloadStart(e);
+                long remaining = e.payloadSize();
                 try {
                     while (!inflater.finished()) {
                         if (inflater.needsInput()) {
@@ -481,14 +837,13 @@ public class SpaceExtractor {
                             if (n < 0) throw new IOException("ZIP file ended unexpectedly at " + e.name);
                             pos += n;
                             remaining -= n;
+                            decryptor.decrypt(inBuf, 0, n);
                             inflater.setInput(inBuf, 0, n);
                         }
                         int n;
                         try {
                             n = inflater.inflate(outBuf, 0, outBuf.length);
                         } catch (java.util.zip.DataFormatException bad) {
-                            // Damaged compressed data: treat it exactly
-                            // like a failed check — stop, do not shrink.
                             throw new CrcMismatchException(e.name);
                         }
                         if (n > 0) {
@@ -508,6 +863,20 @@ public class SpaceExtractor {
                             throw new CrcMismatchException(e.name);
                         }
                     }
+                    // Feed any payload the inflater did not consume so
+                    // the AES auth code covers the whole ciphertext.
+                    // (Inflater may stop early on a finished stream
+                    // with bytes still buffered; those were already
+                    // decrypted/MACed when read. Only unread payload
+                    // remains here.)
+                    while (remaining > 0) {
+                        int want = (int) Math.min(inBuf.length, remaining);
+                        int n = file.read(pos, inBuf, 0, want);
+                        if (n < 0) throw new IOException("ZIP file ended unexpectedly at " + e.name);
+                        pos += n;
+                        remaining -= n;
+                        decryptor.decrypt(inBuf, 0, n);
+                    }
                 } finally {
                     inflater.end();
                 }
@@ -516,7 +885,6 @@ public class SpaceExtractor {
             try { sink.delete(rel); } catch (IOException ignored) { }
             throw bad;
         } catch (IOException bad) {
-            // A half-written file must not look like a finished one.
             try { sink.delete(rel); } catch (IOException ignored) { }
             throw bad;
         }
@@ -525,9 +893,10 @@ public class SpaceExtractor {
             listener.onEntryProgress(e.name, written, e.uncompressedSize);
         }
 
-        if (written != e.uncompressedSize || crc.getValue() != e.crc) {
-            // Damaged: remove the bad output so the user is not left
-            // with a file that looks fine but is not.
+        boolean crcOk = (e.aesStrength > 0 && e.aesVersion == 2)
+                || crc.getValue() == e.crc;
+        if (written != e.uncompressedSize || !crcOk
+                || !decryptor.finishAuth(file)) {
             try { sink.delete(rel); } catch (IOException ignored) { }
             throw new CrcMismatchException(e.name);
         }

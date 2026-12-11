@@ -91,7 +91,7 @@ public class ExtractionService extends Service {
     }
 
     private enum OutcomeKind {
-        SUCCESS, DAMAGED, PAUSED, BATTERY_PAUSED, INTERRUPTED, SETUP_FAILED
+        SUCCESS, DAMAGED, PAUSED, BATTERY_PAUSED, INTERRUPTED, SETUP_FAILED, PASSWORD_NEEDED
     }
 
     private static class JobOutcome {
@@ -243,6 +243,15 @@ public class ExtractionService extends Service {
                 showResultNotification(false, "Stopped",
                         "Open the app to continue where it stopped.");
                 break;
+            case PASSWORD_NEEDED:
+                // Wrong/missing password: the saved job and the ZIP
+                // are both kept exactly as they are. The user is
+                // asked again on Continue (passwords are not stored).
+                PasswordVault.clear();
+                state.pauseReason = "";
+                state.finishPaused();
+                showPausedNotification(-1);
+                break;
             case SETUP_FAILED:
             default:
                 JobState.clear(this);
@@ -363,6 +372,14 @@ public class ExtractionService extends Service {
                     queue.popHead(this);
                     break;
                 }
+                case PASSWORD_NEEDED: {
+                    PasswordVault.clear();
+                    state.pauseReason = "";
+                    state.queueSummary = summary.toString();
+                    state.finishPaused();
+                    showPausedNotification(-1);
+                    return;
+                }
                 case SETUP_FAILED: {
                     recordHistory(job.zipName, 0, 0, false);
                     summary.append("Could not be opened: ")
@@ -472,7 +489,9 @@ public class ExtractionService extends Service {
             RafArchiveFile copy = new RafArchiveFile(copyFile);
             try {
                 setupDone = true;
-                result = new SpaceExtractor().extractRescue(copy, remaining, sink, runner);
+                SpaceExtractor rescueExtractor = new SpaceExtractor();
+                rescueExtractor.setPassword(PasswordVault.get());
+                result = rescueExtractor.extractRescue(copy, remaining, sink, runner);
             } finally {
                 try { copy.close(); } catch (Exception ignored) { }
             }
@@ -616,6 +635,16 @@ public class ExtractionService extends Service {
                 }
             }
 
+            // Password preflight: a wrong/missing password must
+            // never clear the saved job or touch the ZIP.
+            if (job.zipFormat() && SpaceExtractor.anyEncrypted(job.entries)
+                    && !SpaceExtractor.verifyPassword(archive, job.entries,
+                            PasswordVault.get())) {
+                out.kind = OutcomeKind.PASSWORD_NEEDED;
+                out.error = "That password does not open this ZIP.";
+                return out;
+            }
+
             OutputSink sink = buildSink(job);
 
             List<ExtractionState.FileItem> fileItems = new ArrayList<>();
@@ -654,7 +683,9 @@ public class ExtractionService extends Service {
                         (SpaceExtractor.EntryInfo e) -> e.localHeaderOffset).reversed());
                 JobRunner runner = new JobRunner(job, ordered, job.doneCount(),
                         completedBytes, totalContent, previousFreed);
-                out.zipResult = new SpaceExtractor().extract(archive, remaining, sink,
+                SpaceExtractor extractor = new SpaceExtractor();
+                extractor.setPassword(PasswordVault.get());
+                out.zipResult = extractor.extract(archive, remaining, sink,
                         runner, job.keepZip);
                 if (out.zipResult.success) {
                     out.zipResult.totalFreed = job.freedTotal;
@@ -738,7 +769,8 @@ public class ExtractionService extends Service {
         // ZIP jobs shrink the file, so they need read-write; the
         // plain reader only ever reads.
         ParcelFileDescriptor pfd = getContentResolver()
-                .openFileDescriptor(zipUri, job.zipFormat() ? "rw" : "r");
+                .openFileDescriptor(zipUri,
+                        job.zipFormat() && !job.keepZip ? "rw" : "r");
         if (pfd == null) throw new IOException("The file could not be opened.");
         return new SafArchiveFile(pfd);
     }
@@ -994,7 +1026,9 @@ public class ExtractionService extends Service {
                     & Configuration.UI_MODE_NIGHT_MASK;
             dark = night == Configuration.UI_MODE_NIGHT_YES;
         }
-        return dark ? 0xFF0A84FF : 0xFF007AFF;
+        int accent = Accents.clamp(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getInt("accent", 0));
+        return dark ? Accents.DARK[accent] : Accents.LIGHT[accent];
     }
 
     private Notification buildProgressNotification(String title, String text,

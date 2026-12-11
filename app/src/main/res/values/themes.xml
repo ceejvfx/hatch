@@ -63,4 +63,20 @@
         <item name="appBarBg">#D91C1C1E</item>
     </style>
 
+
+
+    <!-- Accent themes: overlays applied on the light/dark base,
+         chosen in code so forced Light/Dark is always correct. -->
+    <style name="AccentBlueLight"><item name="appAccent">#007AFF</item><item name="android:colorAccent">#007AFF</item></style>
+    <style name="AccentBlueDark"><item name="appAccent">#0A84FF</item><item name="android:colorAccent">#0A84FF</item></style>
+    <style name="AccentVioletLight"><item name="appAccent">#7D4AFF</item><item name="android:colorAccent">#7D4AFF</item></style>
+    <style name="AccentVioletDark"><item name="appAccent">#9D7BFF</item><item name="android:colorAccent">#9D7BFF</item></style>
+    <style name="AccentTealLight"><item name="appAccent">#00897B</item><item name="android:colorAccent">#00897B</item></style>
+    <style name="AccentTealDark"><item name="appAccent">#2EC4B6</item><item name="android:colorAccent">#2EC4B6</item></style>
+    <style name="AccentOrangeLight"><item name="appAccent">#E85D00</item><item name="android:colorAccent">#E85D00</item></style>
+    <style name="AccentOrangeDark"><item name="appAccent">#FF8A3D</item><item name="android:colorAccent">#FF8A3D</item></style>
+    <style name="AccentPinkLight"><item name="appAccent">#D81B60</item><item name="android:colorAccent">#D81B60</item></style>
+    <style name="AccentPinkDark"><item name="appAccent">#FF5C8A</item><item name="android:colorAccent">#FF5C8A</item></style>
+    <style name="AccentGreenLight"><item name="appAccent">#178A44</item><item name="android:colorAccent">#178A44</item></style>
+    <style name="AccentGreenDark"><item name="appAccent">#30D158</item><item name="android:colorAccent">#30D158</item></style>
 </resources>

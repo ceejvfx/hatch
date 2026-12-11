@@ -40,6 +40,15 @@
                     android:textColor="?attr/appInkSoft"
                     android:textSize="15sp" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Works offline — online just makes it better."
+                    android:textColor="?attr/appAccent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
                 <com.cjd.spaceextract.MascotView
                     android:id="@+id/mascot"
                     android:layout_width="150dp"
@@ -1430,6 +1439,102 @@
                             android:text="Automatic"
                             android:textSize="14sp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="Accent color"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/accentRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+
+                    <TextView
+                        android:id="@+id/tvAccentName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="13sp" />
+
+                    <Switch
+                        android:id="@+id/switchHaptics"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:switchMinWidth="51dp"
+                        android:text="Vibration feedback"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+
+                    <Switch
+                        android:id="@+id/switchAnimations"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:switchMinWidth="51dp"
+                        android:text="Animations"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
+
+                <!-- Offline-first -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/card_bg"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Works offline"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Works offline — online just makes it better. Extracting, password ZIPs, the file browser, history and every setting work with no internet at all, and nothing here is blocked or nagged about when you are offline. Being online only helps with one optional extra: checking for a newer version of Hatch and downloading it if you choose. That check never uploads your files."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <Switch
+                        android:id="@+id/switchAutoUpdate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:switchMinWidth="51dp"
+                        android:text="Check for updates automatically (online only)"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="At most once a day, and only when the phone is already online. Turn it off and Hatch never uses the internet unless you tap Check for updates yourself."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -1554,6 +1659,37 @@
 
                     <TextView
                         android:id="@+id/tvUpdateCheckStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/btnWhatsNew"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_soft"
+                        android:minHeight="50dp"
+                        android:text="What's new"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp" />
+
+                    <Button
+                        android:id="@+id/btnCopyCrash"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/btn_soft"
+                        android:minHeight="50dp"
+                        android:text="Copy crash report"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvCrashStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"

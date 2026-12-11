@@ -199,6 +199,12 @@ public class JobState {
                 je.put("lho", e.localHeaderOffset);
                 je.put("dataStart", e.dataStart);
                 je.put("dir", e.directory);
+                je.put("enc", e.encrypted);
+                je.put("flags", e.flags);
+                je.put("dosTime", e.dosTime);
+                je.put("aesStrength", e.aesStrength);
+                je.put("aesVersion", e.aesVersion);
+                je.put("actualMethod", e.actualMethod);
                 je.put("done", done.get(i));
                 arr.put(je);
             }
@@ -276,6 +282,12 @@ public class JobState {
                     e.localHeaderOffset = je.optLong("lho", 0);
                     e.dataStart = je.optLong("dataStart", 0);
                     e.directory = je.optBoolean("dir", false);
+                    e.encrypted = je.optBoolean("enc", false);
+                    e.flags = je.optInt("flags", 0);
+                    e.dosTime = je.optInt("dosTime", 0);
+                    e.aesStrength = je.optInt("aesStrength", 0);
+                    e.aesVersion = je.optInt("aesVersion", 0);
+                    e.actualMethod = je.optInt("actualMethod", -1);
                     j.entries.add(e);
                     j.done.add(je.optBoolean("done", false));
                 }

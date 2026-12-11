@@ -5,7 +5,42 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.8
+- Version: 0.9
+## What's new in 0.9
+
+- **Password ZIPs open.** Both traditional ZipCrypto and WinZip AES
+  (AES-128/192/256, AE-1 and AE-2) are supported, with the same
+  shrink-as-it-opens technique. The password is asked for when you
+  start, checked against every protected file **before** anything
+  is written or shrunk, and held only in memory — never stored in
+  the saved job, queue, preferences or anywhere on disk. Pause and
+  close the app and you are simply asked again. A wrong password
+  leaves the ZIP completely untouched; AES files also pass their
+  HMAC auth-code check before any truncation, on top of the CRC
+  rule. (Password-protected 7z/RAR are still named honestly as not
+  supported yet.)
+- **Share / open from other apps.** ZIP, 7z and RAR files can be
+  opened with or shared to Hatch (one or several). Files shared
+  read-only cannot be shrunk, so Hatch keeps them and says so on
+  the confirm screen instead of failing halfway.
+- **Quick Settings tile** ("Hatch extract") opens the file picker
+  in one tap.
+- **Dark mode + accent themes.** Light/Dark/Automatic stays, now
+  with six accent colors (Blue, Violet, Teal, Orange, Pink, Green)
+  in correct light/dark variants, plus vibration feedback and
+  animation toggles in Settings. Animations still respect the
+  system "remove animations" setting.
+- **What's new** card once per version (and any time from
+  Settings → About), and **Copy crash report**: if Hatch crashes,
+  a plain-text report is saved on the phone only and can be copied
+  from Settings. Nothing is uploaded automatically.
+- **Offline-first, said plainly:** "Works offline — online just
+  makes it better." Extracting, password ZIPs, browsing, history
+  and settings need no internet and are never blocked or nagged
+  about offline. Online only helps the one optional extra —
+  checking for/downloading a newer Hatch — which can be turned
+  off in Settings; offline, the check simply does not happen.
+
 ## What's new in 0.8
 
 - **Safety audit fixes.** Before anything is extracted or the ZIP
@@ -38,7 +73,7 @@ room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
   transitions the app already had.
 
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 520,099 bytes (about 508 KB)** — one bundled font
+- **APK size: 540,657 bytes (about 528 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). The only library code inside is the
@@ -65,8 +100,9 @@ file** inside the ZIP — not the size of the whole ZIP. A 60 GB ZIP no
 longer needs 120 GB free.
 
 Both STORED (uncompressed) and DEFLATED (compressed) entries are
-supported. Classic ZIP only: no ZIP64, no encrypted ZIPs, no
-multi-disk ZIPs (these get a clear error message).
+supported, including password-protected entries (ZipCrypto and
+WinZip AES). Classic ZIP only: no ZIP64 and no multi-disk ZIPs
+(these get a clear error message).
 
 ### The safety rule
 
@@ -320,7 +356,7 @@ library), confined to the app's own cache folder.
 
 | Format | Listing | Extraction | Notes |
 | --- | --- | --- | --- |
-| ZIP | Full | **Full, with shrinking** (STORED + DEFLATED) | The original technique: reverse order, CRC check per file, truncate after each verified file. Classic ZIP only — no ZIP64, no encryption, no multi-disk (clear error instead). |
+| ZIP | Full | **Full, with shrinking** (STORED + DEFLATED) | The original technique: reverse order, CRC check per file, truncate after each verified file. Classic ZIP only — no ZIP64, no multi-disk (clear error instead). Password entries (ZipCrypto + WinZip AES-128/192/256) supported; password asked at start, never stored. |
 | 7z | **Full** — plain headers, and headers packed with Copy, LZMA or LZMA2 (what 7-Zip and py7zr write by default) are all read | **Stored (Copy), LZMA and LZMA2 folders** — solid and non-solid | LZMA/LZMA2 decoding is the app's own pure-Java decoder (`Lzma.java`, written from the public LZMA specification — no library added, proven byte-for-byte against py7zr-made archives; see the proof section). Folders that chain a converter or another method (BCJ, BCJ2, BZip2, PPMd, Delta — e.g. py7zr's own default filter set chains BCJ after LZMA2) are listed with the method named and marked not supported yet. 7zAES (password) files are named as password-protected. Extraction never shrinks a 7z; per-file CRC32 checks still apply. |
 | RAR (4 and 5) | Full | **Store-method files only** | Compressed entries (RAR4 methods 0x31–0x35, RAR5 methods 1–5) are listed with the method named and marked not supported yet — RAR compression is proprietary and no correct pure-Java decoder exists to bundle. Password-protected entries and split (multi-volume) entries are likewise listed, not extracted. RAR4 names stored in the extra Unicode form are shown in their plain form. Header CRCs are not verified; every extracted file's data CRC32 is. |
 

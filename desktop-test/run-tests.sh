@@ -10,7 +10,10 @@
 #      root backend + fake su (item 1).
 #   6. TestMain queue  - three archives back to back, the middle one
 #      damaged (item 4, engine level).
-#   7. UpdateTestMain  - the update popup decision (UpdatePopupPolicy):
+#   7. PasswordTestMain- ZipCrypto + WinZip AES-128/256 (item 20):
+#      wrong password refused with archive untouched, right
+#      password shrink-extracts to zero.
+#   8. UpdateTestMain  - the update popup decision (UpdatePopupPolicy):
 #      due only for a pending, not-yet-announced version, and never
 #      while a job is running.
 # Usage: sh desktop-test/run-tests.sh [jdk-bin-dir]
@@ -34,7 +37,7 @@ javac -encoding UTF-8 -d "$OUT" \
     desktop-test/TestMain.java desktop-test/GroupTestMain.java \
     desktop-test/RescueTestMain.java desktop-test/SimpleTestMain.java \
     desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java \
-    desktop-test/AuditTestMain.java
+    desktop-test/AuditTestMain.java desktop-test/PasswordTestMain.java
 
 {
     echo "=== Hatch by CJVFX desktop proofs — $(date) ==="
@@ -93,7 +96,17 @@ javac -encoding UTF-8 -d "$OUT" \
     java -cp "$OUT" com.cjd.spaceextract.UpdateTestMain
     echo
 
-    echo "### 8. Audit regressions (preflight + path cleaning)"
+    echo "### 8. Password ZIPs (ZipCrypto + AES)"
+    if command -v openssl >/dev/null 2>&1; then
+        rm -rf desktop-test/run/password && mkdir -p desktop-test/run/password/fixtures
+        python3 desktop-test/make_password_fixtures.py desktop-test/run/password/fixtures > /dev/null
+        java -cp "$OUT" PasswordTestMain \
+            desktop-test/run/password/fixtures desktop-test/run/password
+    else
+        echo "(openssl not installed - password fixtures skipped)"
+    fi
+    echo
+    echo "### 9. Audit regressions (preflight + path cleaning)"
     java -cp "$OUT" AuditTestMain
     echo
 

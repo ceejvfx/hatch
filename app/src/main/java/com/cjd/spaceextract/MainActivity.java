@@ -6,6 +6,9 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -17,6 +20,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,10 +31,12 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -84,6 +90,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private static final String PREF_DEST_TREE = "dest_tree_uri";
     private static final String PREF_BROWSE_SORT = "browse_sort"; // 0 size, 1 date, 2 name
     private static final String PREF_BROWSE_ZIP_ONLY = "browse_zip_only";
+    private static final String PREF_ACCENT = "accent";
+    private static final String PREF_HAPTICS = "haptics";
+    private static final String PREF_ANIMATIONS = "animations";
+    private static final String PREF_AUTO_UPDATE = "auto_update_check";
+    private static final String PREF_WHATS_NEW_SEEN = "whats_new_seen_version";
+    private static final String PREF_CRASH_SEEN = "crash_report_seen";
     private static final String DEFAULT_FOLDER = "Hatch by CJVFX";
 
     // The four tabs of the floating tab bar.
@@ -235,6 +247,16 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private TextView tvShizukuTutorialNote;
     private TextView tvRootTutorialNote;
     private Switch switchBatteryGuard;
+    private Switch switchHaptics;
+    private Switch switchAnimations;
+    private Switch switchAutoUpdate;
+    private LinearLayout accentRow;
+    private TextView tvAccentName;
+    private TextView tvCrashStatus;
+    private boolean darkResolved;
+    private ExtractionState.Status lastStatusSeen;
+    private boolean pickedReadOnly;
+    private boolean queueReadOnly;
     private Button btnSelectMode;
     private Button btnUseSelected;
 
@@ -266,6 +288,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         List<SpaceExtractor.EntryInfo> entries;
         String problem;
         boolean parsed;
+        boolean readOnly;
     }
 
     private List<QueuePick> queuePicks;
@@ -368,6 +391,8 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashReport.install(this);
+        PressFx.setUserEnabled(prefs().getBoolean(PREF_ANIMATIONS, true));
         applyThemeFromPreference();
         setContentView(R.layout.activity_main);
         easeOut = AnimationUtils.loadInterpolator(this,
@@ -451,6 +476,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         tvAboutVersion = findViewById(R.id.tvAboutVersion);
         btnCheckUpdates = findViewById(R.id.btnCheckUpdates);
         tvUpdateCheckStatus = findViewById(R.id.tvUpdateCheckStatus);
+        switchHaptics = findViewById(R.id.switchHaptics);
+        switchAnimations = findViewById(R.id.switchAnimations);
+        switchAutoUpdate = findViewById(R.id.switchAutoUpdate);
+        accentRow = findViewById(R.id.accentRow);
+        tvAccentName = findViewById(R.id.tvAccentName);
+        tvCrashStatus = findViewById(R.id.tvCrashStatus);
         btnSelectMode = findViewById(R.id.btnSelectMode);
         btnUseSelected = findViewById(R.id.btnUseSelected);
         sectionPermission = findViewById(R.id.sectionPermission);
@@ -699,9 +730,26 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             prefs().edit().putBoolean(PREF_BATTERY_DISMISSED, true).apply();
             batteryCard.setVisibility(View.GONE);
         });
-        btnAppLight.setOnClickListener(v -> setAppearance(1));
-        btnAppDark.setOnClickListener(v -> setAppearance(2));
-        btnAppAuto.setOnClickListener(v -> setAppearance(0));
+        btnAppLight.setOnClickListener(v -> { haptic(v); setAppearance(1); });
+        btnAppDark.setOnClickListener(v -> { haptic(v); setAppearance(2); });
+        btnAppAuto.setOnClickListener(v -> { haptic(v); setAppearance(0); });
+        switchHaptics.setChecked(prefs().getBoolean(PREF_HAPTICS, true));
+        switchHaptics.setOnCheckedChangeListener((b, checked) -> {
+            prefs().edit().putBoolean(PREF_HAPTICS, checked).apply();
+            if (checked) haptic(b);
+        });
+        switchAnimations.setChecked(prefs().getBoolean(PREF_ANIMATIONS, true));
+        switchAnimations.setOnCheckedChangeListener((b, checked) -> {
+            prefs().edit().putBoolean(PREF_ANIMATIONS, checked).apply();
+            PressFx.setUserEnabled(checked);
+        });
+        switchAutoUpdate.setChecked(prefs().getBoolean(PREF_AUTO_UPDATE, true));
+        switchAutoUpdate.setOnCheckedChangeListener((b, checked) ->
+                prefs().edit().putBoolean(PREF_AUTO_UPDATE, checked).apply());
+        buildAccentRow();
+        findViewById(R.id.btnWhatsNew).setOnClickListener(v -> showWhatsNew());
+        findViewById(R.id.btnCopyCrash).setOnClickListener(v -> copyCrashReport(true));
+        refreshCrashStatus();
         switchKeep.setOnCheckedChangeListener((b, checked) -> refreshConfirmTexts());
 
         insideGrouped.bind(listInside, tvInsideSummary, tvInsideBiggest);
@@ -745,6 +793,70 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
         refreshBatteryCard();
         refreshUi();
+        handleIncomingIntent(getIntent());
+        scrollContent.post(() -> {
+            if (!maybeShowCrashReport()) maybeShowWhatsNew();
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    /** Archives opened/shared from other apps, and the Quick
+     *  Settings tile. Shared files may be read-only: those are
+     *  kept (never shrunk) and the confirm screen says so. */
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        if (intent.getBooleanExtra(HatchTileService.EXTRA_OPEN_PICKER, false)) {
+            intent.removeExtra(HatchTileService.EXTRA_OPEN_PICKER);
+            setTab(TAB_HOME);
+            pickFile();
+            return;
+        }
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            Intent single = new Intent();
+            single.setData(intent.getData());
+            onActivityResult(REQ_PICK, RESULT_OK, single);
+        } else if (Intent.ACTION_SEND.equals(action)) {
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null) {
+                Intent single = new Intent();
+                single.setData(uri);
+                onActivityResult(REQ_PICK, RESULT_OK, single);
+            }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris != null && !uris.isEmpty()) {
+                if (uris.size() == 1) {
+                    Intent single = new Intent();
+                    single.setData(uris.get(0));
+                    onActivityResult(REQ_PICK, RESULT_OK, single);
+                } else {
+                    Intent multi = new Intent();
+                    ClipData clip = ClipData.newRawUri("archives", uris.get(0));
+                    for (int i = 1; i < uris.size(); i++) {
+                        clip.addItem(new ClipData.Item(uris.get(i)));
+                    }
+                    multi.setClipData(clip);
+                    onActivityResult(REQ_PICK_MULTI, RESULT_OK, multi);
+                }
+            }
+        }
+    }
+
+    private void haptic(View v) {
+        if (v == null || !prefs().getBoolean(PREF_HAPTICS, true)) return;
+        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    private void hapticLong(View v) {
+        if (v == null || !prefs().getBoolean(PREF_HAPTICS, true)) return;
+        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     @Override
@@ -767,10 +879,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         // entirely on its own thread (see UpdateCheck). A find
         // makes the update card appear on Home and, the first
         // time, pops the announcement up.
-        UpdateCheck.maybeCheck(this, () -> runOnUiThread(() -> {
-            refreshUi();
-            maybeShowUpdatePopup();
-        }));
+        if (prefs().getBoolean(PREF_AUTO_UPDATE, true)) {
+            UpdateCheck.maybeCheck(this, () -> runOnUiThread(() -> {
+                refreshUi();
+                maybeShowUpdatePopup();
+            }));
+        }
     }
 
     @Override
@@ -804,6 +918,26 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     @Override
     public void onStateChanged() {
         runOnUiThread(() -> {
+            ExtractionState.Status now = ExtractionState.get().status;
+            if (now != lastStatusSeen) {
+                if (now == ExtractionState.Status.DONE) {
+                    hapticLong(contentRoot);
+                    if (PressFx.animationsEnabled()) {
+                        scrollContent.post(() -> {
+                            tvResultTitle.setScaleX(0.92f);
+                            tvResultTitle.setScaleY(0.92f);
+                            tvResultTitle.animate().scaleX(1f).scaleY(1f)
+                                    .setDuration(260).setInterpolator(easeOut).start();
+                        });
+                    }
+                }
+                else if (now == ExtractionState.Status.FAILED) haptic(contentRoot);
+                if (now == ExtractionState.Status.DONE
+                        || now == ExtractionState.Status.FAILED) {
+                    PasswordVault.clear();
+                }
+                lastStatusSeen = now;
+            }
             refreshUi();
             // A job that just finished (or paused) may have been
             // holding back the update popup; offer it now. While
@@ -935,7 +1069,42 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                     & Configuration.UI_MODE_NIGHT_MASK;
             dark = night == Configuration.UI_MODE_NIGHT_YES;
         }
+        darkResolved = dark;
         setTheme(dark ? R.style.Theme_SpaceExtract_Dark : R.style.Theme_SpaceExtract_Light);
+        int accent = Accents.clamp(prefs().getInt(PREF_ACCENT, 0));
+        getTheme().applyStyle(dark ? Accents.STYLES_DARK[accent]
+                : Accents.STYLES_LIGHT[accent], true);
+    }
+
+    private void buildAccentRow() {
+        if (accentRow == null) return;
+        accentRow.removeAllViews();
+        int selected = Accents.clamp(prefs().getInt(PREF_ACCENT, 0));
+        tvAccentName.setText(Accents.NAMES[selected]);
+        for (int i = 0; i < Accents.NAMES.length; i++) {
+            final int index = i;
+            View swatch = new View(this);
+            int size = dp(40);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            if (i > 0) lp.setMarginStart(dp(10));
+            swatch.setLayoutParams(lp);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(darkResolved ? Accents.DARK[i] : Accents.LIGHT[i]);
+            if (i == selected) {
+                bg.setStroke(dp(3), themeColor(R.attr.appInk));
+            }
+            swatch.setBackground(bg);
+            swatch.setContentDescription(Accents.NAMES[i] + " accent");
+            swatch.setClickable(true);
+            PressFx.attach(swatch);
+            swatch.setOnClickListener(v -> {
+                haptic(v);
+                prefs().edit().putInt(PREF_ACCENT, index).apply();
+                recreate();
+            });
+            accentRow.addView(swatch);
+        }
     }
 
     private void setAppearance(int pref) {
@@ -970,11 +1139,349 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         b.setTag(selected);
     }
 
+
+    // ------------------------------------------------------------------
+    // What's new + crash report (both fully offline)
+    // ------------------------------------------------------------------
+
+    private int versionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private boolean maybeShowWhatsNew() {
+        int seen = prefs().getInt(PREF_WHATS_NEW_SEEN, 0);
+        if (seen >= versionCode()) return false;
+        if (ExtractionState.get().status == ExtractionState.Status.RUNNING) return false;
+        showWhatsNew();
+        return true;
+    }
+
+    private void showWhatsNew() {
+        prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
+        String body = "• Password ZIPs now open: traditional and AES-128/192/256. "
+                + "You are asked for the password when you start, and it is never stored.\n\n"
+                + "• Share or open a ZIP/7z/RAR from another app straight into Hatch, "
+                + "and a Quick Settings tile opens the picker in one tap.\n\n"
+                + "• Dark mode stays, now with accent colors, vibration feedback "
+                + "and smoother animations (all adjustable in Settings).\n\n"
+                + "• Works offline — online just makes it better. Everything works "
+                + "with no internet; being online only helps the optional update check.\n\n"
+                + "• If Hatch ever crashes, Settings can copy a crash report for you "
+                + "to send. Nothing is uploaded automatically.";
+        showCardDialog("What's new in Hatch v" + versionName(), body,
+                "Nice", null, null, null);
+    }
+
+    private boolean maybeShowCrashReport() {
+        if (!CrashReport.has(this)) return false;
+        long stamp = new File(getFilesDir(), "last_crash.txt").lastModified();
+        if (prefs().getLong(PREF_CRASH_SEEN, 0) == stamp) return false;
+        prefs().edit().putLong(PREF_CRASH_SEEN, stamp).apply();
+        showCardDialog("Hatch crashed last time",
+                "Sorry about that. A crash report was saved on this phone only — "
+                        + "nothing was uploaded. You can copy it and send it to the "
+                        + "developer so it can be fixed. It has the app version, phone "
+                        + "model and the error, never your files or passwords.",
+                "Copy crash report", () -> copyCrashReport(false),
+                "Not now", null);
+        return true;
+    }
+
+    private void refreshCrashStatus() {
+        if (tvCrashStatus == null) return;
+        if (CrashReport.has(this)) {
+            tvCrashStatus.setText("A crash report is saved on this phone. "
+                    + "Copy it only if you want to send it — nothing is uploaded.");
+            tvCrashStatus.setVisibility(View.VISIBLE);
+        } else {
+            tvCrashStatus.setVisibility(View.GONE);
+        }
+    }
+
+    private void copyCrashReport(boolean fromSettings) {
+        String report = CrashReport.read(this);
+        if (report == null) {
+            Toast.makeText(this, "No crash report is saved. Good news!",
+                    Toast.LENGTH_LONG).show();
+            refreshCrashStatus();
+            return;
+        }
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Hatch crash report", report));
+        }
+        haptic(contentRoot);
+        Toast.makeText(this, "Crash report copied. Paste it wherever you like.",
+                Toast.LENGTH_LONG).show();
+        refreshCrashStatus();
+    }
+
+    /** Small iOS-style card dialog used by What's new / crash / password. */
+    private Dialog showCardDialog(String title, String body,
+                                  String primaryText, Runnable primaryAction,
+                                  String secondaryText, Runnable secondaryAction) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.card_bg);
+        card.setElevation(dp(8));
+        int pad = dp(24);
+        card.setPadding(pad, pad, pad, pad);
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(themeColor(R.attr.appInk));
+        tvTitle.setTextSize(20);
+        tvTitle.setTypeface(Typeface.create(tvTitle.getTypeface(), Typeface.BOLD));
+        card.addView(tvTitle);
+        TextView tvBody = new TextView(this);
+        tvBody.setText(body);
+        tvBody.setTextColor(themeColor(R.attr.appInkSoft));
+        tvBody.setTextSize(15);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = dp(8);
+        card.addView(tvBody, bodyLp);
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(dp(28), 0, dp(28), 0);
+        root.addView(card);
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        if (primaryText != null) {
+            Button btn = new Button(this);
+            btn.setText(primaryText);
+            btn.setBackgroundResource(R.drawable.btn_primary);
+            btn.setTextColor(themeColor(R.attr.appAccentInk));
+            btn.setTextSize(17);
+            btn.setMinHeight(dp(54));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(16);
+            card.addView(btn, lp);
+            btn.setOnClickListener(v -> {
+                haptic(v);
+                dialog.dismiss();
+                if (primaryAction != null) primaryAction.run();
+            });
+        }
+        if (secondaryText != null) {
+            Button btn = new Button(this);
+            btn.setText(secondaryText);
+            btn.setBackgroundResource(R.drawable.btn_soft);
+            btn.setTextColor(themeColor(R.attr.appInk));
+            btn.setTextSize(16);
+            btn.setMinHeight(dp(50));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(10);
+            card.addView(btn, lp);
+            btn.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (secondaryAction != null) secondaryAction.run();
+            });
+        }
+        PressFx.attachToTree(root);
+        dialog.show();
+        if (PressFx.animationsEnabled()) {
+            card.setAlpha(0f);
+            card.setScaleX(0.94f);
+            card.setScaleY(0.94f);
+            card.setTranslationY(dp(12));
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(220).setInterpolator(easeOut).start();
+        }
+        return dialog;
+    }
+
+    // ------------------------------------------------------------------
+    // Password ZIPs (password held in memory only, never stored)
+    // ------------------------------------------------------------------
+
+    private boolean pickNeedsPassword() {
+        if (queuePicks != null) {
+            for (QueuePick qp : queuePicks) {
+                if (SpaceExtractor.anyEncrypted(qp.entries)) return true;
+            }
+            return false;
+        }
+        return SpaceExtractor.anyEncrypted(pickedEntries);
+    }
+
+    private interface PasswordCallback {
+        void onPassword(char[] password);
+    }
+
+    private void promptPassword(String message, PasswordCallback callback) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.card_bg);
+        card.setElevation(dp(8));
+        int pad = dp(24);
+        card.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(this);
+        title.setText("This ZIP needs a password");
+        title.setTextColor(themeColor(R.attr.appInk));
+        title.setTextSize(20);
+        title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
+        card.addView(title);
+        TextView body = new TextView(this);
+        body.setText(message != null ? message
+                : "Type the password for this ZIP. It is used only for this job, "
+                + "kept in memory, and never stored. If the job is paused and the "
+                + "app closes, you will be asked again.");
+        body.setTextColor(themeColor(R.attr.appInkSoft));
+        body.setTextSize(15);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = dp(8);
+        card.addView(body, bodyLp);
+        final EditText input = new EditText(this);
+        input.setHint("Password");
+        input.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setTextColor(themeColor(R.attr.appInk));
+        input.setHintTextColor(themeColor(R.attr.appInkSoft));
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputLp.topMargin = dp(14);
+        card.addView(input, inputLp);
+        FrameLayout root = new FrameLayout(this);
+        root.setPadding(dp(28), 0, dp(28), 0);
+        root.addView(card);
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        Button btnOpen = new Button(this);
+        btnOpen.setText("Open");
+        btnOpen.setBackgroundResource(R.drawable.btn_primary);
+        btnOpen.setTextColor(themeColor(R.attr.appAccentInk));
+        btnOpen.setTextSize(17);
+        btnOpen.setMinHeight(dp(54));
+        LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        openLp.topMargin = dp(14);
+        card.addView(btnOpen, openLp);
+        Button btnCancel = new Button(this);
+        btnCancel.setText("Cancel");
+        btnCancel.setBackgroundResource(R.drawable.btn_soft);
+        btnCancel.setTextColor(themeColor(R.attr.appInk));
+        btnCancel.setTextSize(16);
+        btnCancel.setMinHeight(dp(50));
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cancelLp.topMargin = dp(10);
+        card.addView(btnCancel, cancelLp);
+        btnOpen.setOnClickListener(v -> {
+            char[] pw = input.getText().toString().toCharArray();
+            input.setText("");
+            if (pw.length == 0) {
+                Toast.makeText(this, "Please type the password.",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            haptic(v);
+            dialog.dismiss();
+            callback.onPassword(pw);
+        });
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        PressFx.attachToTree(root);
+        dialog.show();
+        if (PressFx.animationsEnabled()) {
+            card.setAlpha(0f);
+            card.setTranslationY(dp(14));
+            card.animate().alpha(1f).translationY(0f)
+                    .setDuration(220).setInterpolator(easeOut).start();
+        }
+    }
+
+    /** Verifies a password against the current pick(s) in the
+     *  background. Nothing is extracted or shrunk here. */
+    private void verifyPickPassword(final char[] pw, final Runnable onOk) {
+        final Uri uri = pickedUri;
+        final File file = pickedFile;
+        final List<SpaceExtractor.EntryInfo> entries = pickedEntries;
+        final List<QueuePick> queue = queuePicks;
+        new Thread(() -> {
+            boolean ok = true;
+            try {
+                if (queue != null) {
+                    for (QueuePick qp : queue) {
+                        if (!SpaceExtractor.anyEncrypted(qp.entries)) continue;
+                        ArchiveFile raf = openArchiveForRead(qp.uri, qp.file);
+                        try {
+                            if (!SpaceExtractor.verifyPassword(raf, qp.entries, pw)) {
+                                ok = false;
+                                break;
+                            }
+                        } finally {
+                            raf.close();
+                        }
+                    }
+                } else if (SpaceExtractor.anyEncrypted(entries)) {
+                    ArchiveFile raf = openArchiveForRead(uri, file);
+                    try {
+                        ok = SpaceExtractor.verifyPassword(raf, entries, pw);
+                    } finally {
+                        raf.close();
+                    }
+                }
+            } catch (Exception e) {
+                ok = false;
+            }
+            final boolean fOk = ok;
+            runOnUiThread(() -> {
+                if (fOk) {
+                    PasswordVault.set(pw);
+                    java.util.Arrays.fill(pw, '\0');
+                    onOk.run();
+                } else {
+                    java.util.Arrays.fill(pw, '\0');
+                    promptPassword("That password does not open this ZIP. "
+                            + "Nothing was extracted and the ZIP was not changed. "
+                            + "Please try again.",
+                            next -> verifyPickPassword(next, onOk));
+                }
+            });
+        }).start();
+    }
+
+    private ArchiveFile openArchiveForRead(Uri uri, File file) throws Exception {
+        if (file != null) return new RafArchiveFile(file);
+        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
+        if (pfd == null) throw new Exception("open failed");
+        return new SafArchiveFile(pfd);
+    }
+
     // ------------------------------------------------------------------
     // Picking a ZIP file
     // ------------------------------------------------------------------
 
     private void pickFile() {
+        PasswordVault.clear();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         // Any file type: ZIP is the main act, but 7z and RAR files
@@ -1023,6 +1530,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             pickedEntries = null;
             pickError = null;
             pickedFormat = "zip";
+            pickedReadOnly = false;
             pickedListing = null;
             pickedProblem = null;
             try (Cursor c = getContentResolver().query(uri,
@@ -1172,6 +1680,17 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         final String nameSnapshot = pickedName;
         new Thread(() -> {
             ParseOutcome po;
+            boolean writable = false;
+            try {
+                ParcelFileDescriptor probe =
+                        getContentResolver().openFileDescriptor(uri, "rw");
+                if (probe != null) {
+                    writable = true;
+                    probe.close();
+                }
+            } catch (Exception ignored) {
+            }
+            final boolean fWritable = writable;
             try {
                 ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
                 if (pfd == null) throw new Exception("open failed");
@@ -1197,6 +1716,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 pickedListing = fPo.listing;
                 pickedProblem = fPo.problem;
                 pickError = fPo.error;
+                pickedReadOnly = !fWritable && "zip".equals(fPo.format);
                 refreshUi();
             });
         }).start();
@@ -1828,6 +2348,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
     private void pickZipFile(File f) {
+        PasswordVault.clear();
         pickedFile = f;
         pickedUri = null;
         queuePicks = null;
@@ -1836,6 +2357,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         pickedEntries = null;
         pickError = null;
         pickedFormat = "zip";
+        pickedReadOnly = false;
         pickedListing = null;
         pickedProblem = null;
         if (!destDirCustomized) destDirFile = defaultDestDir();
@@ -1907,6 +2429,16 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 }
                 qp.format = po.format;
                 qp.entries = po.entries;
+                if (qp.uri != null && "zip".equals(po.format)) {
+                    try {
+                        ParcelFileDescriptor probe = getContentResolver()
+                                .openFileDescriptor(qp.uri, "rw");
+                        if (probe != null) probe.close();
+                        else qp.readOnly = true;
+                    } catch (Exception e) {
+                        qp.readOnly = true;
+                    }
+                }
                 qp.problem = po.problem != null ? po.problem : po.error;
                 qp.parsed = true;
                 runOnUiThread(() -> {
@@ -2442,15 +2974,22 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         // The Keep choice only exists for ZIP files; 7z and RAR
         // files are always kept (they open the normal way).
         sectionKeepWrap.setVisibility(simple ? View.GONE : View.VISIBLE);
-        boolean keep = switchKeep.isChecked();
+        if (pickedReadOnly && !switchKeep.isChecked()) switchKeep.setChecked(true);
+        switchKeep.setEnabled(!pickedReadOnly);
+        boolean keep = switchKeep.isChecked() || pickedReadOnly;
         if (simple) {
             tvWarn.setText("This kind of file opens the normal way: the file itself "
                     + "is kept, nothing is shrunk, and the files inside need their "
                     + "full room." + unsupportedNote());
         } else {
-            tvWarn.setText(keep
-                    ? "Your ZIP will stay exactly as it is. The files inside will be copied out, and no space will be saved."
-                    : "Please read: while extracting, the ZIP file itself will gradually shrink and disappear to save space. When finished, the ZIP will be gone but all the files inside it will be complete. If you still need the ZIP itself, make a copy first.");
+            tvWarn.setText((pickedReadOnly
+                    ? "This ZIP was shared read-only, so Hatch cannot shrink it. It will be kept exactly as it is and the files inside copied out — that needs room for all the files. "
+                    : keep
+                    ? "Your ZIP will stay exactly as it is. The files inside will be copied out, and no space will be saved. "
+                    : "Please read: while extracting, the ZIP file itself will gradually shrink and disappear to save space. When finished, the ZIP will be gone but all the files inside it will be complete. If you still need the ZIP itself, make a copy first. ")
+                    + (SpaceExtractor.anyEncrypted(pickedEntries)
+                    ? "This ZIP is password-protected: you will be asked for the password when you start. It is never stored."
+                    : ""));
         }
 
         // Space check / reassurance line.
@@ -2533,9 +3072,19 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         btnGameDest.setText(destKindIsGame()
                 ? "Change the game's folder" : "Save into a game's folder");
         sectionKeepWrap.setVisibility(View.VISIBLE);
-        boolean keep = switchKeep.isChecked();
+        queueReadOnly = false;
+        for (QueuePick qp : queuePicks) if (qp.readOnly) queueReadOnly = true;
+        if (queueReadOnly && !switchKeep.isChecked()) switchKeep.setChecked(true);
+        switchKeep.setEnabled(!queueReadOnly);
+        boolean keep = switchKeep.isChecked() || queueReadOnly;
         tvWarn.setText("The files open one after another. If one of them is damaged, "
                 + "it stops and the rest still open."
+                + (queueReadOnly
+                        ? " At least one file was shared read-only, so all files will be kept, not shrunk."
+                        : "")
+                + (pickNeedsPassword()
+                        ? " A password-protected ZIP is in the list: you will be asked for its password when you start. It is never stored."
+                        : "")
                 + (anySimple
                         ? " 7z and RAR files in the list open the normal way and are kept."
                         : ""));
@@ -2718,6 +3267,11 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void onStartClicked() {
         if (!spaceOk) return;
+        haptic(btnStart);
+        if (pickNeedsPassword() && !PasswordVault.has()) {
+            promptPassword(null, pw -> verifyPickPassword(pw, this::onStartClicked));
+            return;
+        }
         boolean needsTree = false;
         if (queuePicks != null) {
             for (QueuePick qp : queuePicks) {
@@ -2773,7 +3327,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
         Intent svc = new Intent(this, ExtractionService.class);
         svc.putExtra(ExtractionService.EXTRA_ZIP_NAME, pickedName);
-        svc.putExtra(ExtractionService.EXTRA_KEEP_ZIP, switchKeep.isChecked());
+        svc.putExtra(ExtractionService.EXTRA_KEEP_ZIP, switchKeep.isChecked() || pickedReadOnly);
         svc.putExtra(ExtractionService.EXTRA_FORMAT, pickedFormat);
         if (destKindIsGame()) {
             svc.putExtra(ExtractionService.EXTRA_DEST_KIND, "game");
@@ -2810,7 +3364,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
      *  and one Keep choice apply to every file in the queue. */
     private void startQueue() {
         QueueState queue = new QueueState();
-        boolean keep = switchKeep.isChecked();
+        boolean keep = switchKeep.isChecked() || queueReadOnly;
         for (QueuePick qp : queuePicks) {
             QueueState.Spec spec = new QueueState.Spec();
             spec.format = qp.format;
@@ -2859,6 +3413,18 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
     private void continueJob() {
+        JobState saved = resumeIsRescueOffer ? failedJob() : savedJob();
+        if (saved != null && SpaceExtractor.anyEncrypted(saved.entries)
+                && !PasswordVault.has()) {
+            promptPassword("This job is opening a password-protected ZIP. "
+                    + "The password was not stored, so please type it again to continue.",
+                    pw -> {
+                        PasswordVault.set(pw);
+                        java.util.Arrays.fill(pw, '\0');
+                        continueJob();
+                    });
+            return;
+        }
         Intent svc = new Intent(this, ExtractionService.class);
         if (resumeIsRescueOffer) {
             svc.putExtra(ExtractionService.EXTRA_RESCUE, true);
@@ -2874,6 +3440,18 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
     private void startRescue() {
+        JobState failed = failedJob();
+        if (failed != null && SpaceExtractor.anyEncrypted(failed.entries)
+                && !PasswordVault.has()) {
+            promptPassword("Rescue is opening a password-protected ZIP. "
+                    + "The password was not stored, so please type it again.",
+                    pw -> {
+                        PasswordVault.set(pw);
+                        java.util.Arrays.fill(pw, '\0');
+                        startRescue();
+                    });
+            return;
+        }
         Intent svc = new Intent(this, ExtractionService.class);
         svc.putExtra(ExtractionService.EXTRA_RESCUE, true);
         startServiceCompat(svc);
@@ -2966,6 +3544,15 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void setTab(int tab) {
         boolean changed = tab != currentTab;
+        if (changed) {
+            haptic(tabItems[tab]);
+            if (PressFx.animationsEnabled() && tabIcons[tab] != null) {
+                tabIcons[tab].setScaleX(0.8f);
+                tabIcons[tab].setScaleY(0.8f);
+                tabIcons[tab].animate().scaleX(1f).scaleY(1f)
+                        .setDuration(220).setInterpolator(easeOut).start();
+            }
+        }
         currentTab = tab;
         if (tab == TAB_FILES) {
             browseNeedsRender = true;
@@ -3621,13 +4208,15 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                     tvUpdateCheckStatus.setText("You have the latest version.");
                     break;
                 case OFFLINE:
-                    tvUpdateCheckStatus.setText("You are offline, so the check "
-                            + "could not be made. Connect to the internet and "
-                            + "try again.");
+                    tvUpdateCheckStatus.setText("You are offline, so the update "
+                            + "check could not be made. No problem — everything "
+                            + "else in Hatch works offline. Try again when you "
+                            + "are online, only if you want the update.");
                     break;
                 default:
-                    tvUpdateCheckStatus.setText("The check did not work. "
-                            + "Please try again later.");
+                    tvUpdateCheckStatus.setText("The update check did not work. "
+                            + "Hatch itself still works fully offline — please "
+                            + "try the check again later.");
                     break;
             }
         }));

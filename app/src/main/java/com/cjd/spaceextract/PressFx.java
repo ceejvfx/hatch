@@ -30,9 +30,16 @@ final class PressFx {
 
     private PressFx() { }
 
-    /** False when the user turned animations off system-wide. */
+    private static volatile boolean userEnabled = true;
+
+    /** Settings toggle; system animator scale still wins. */
+    static void setUserEnabled(boolean enabled) {
+        userEnabled = enabled;
+    }
+
+    /** False when animations are off in Settings or system-wide. */
     static boolean animationsEnabled() {
-        return ValueAnimator.areAnimatorsEnabled();
+        return userEnabled && ValueAnimator.areAnimatorsEnabled();
     }
 
     /**
