@@ -65,7 +65,7 @@ else is lost.
 At most **once every 24 hours**, and **only when the phone is
 online**, the app quietly reads the shared CJVFX catalogue —
 the same JSON file the CJ Hub uses, fetched from
-`https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
+`https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json`
 (the address is a single named constant, `UpdateCheck.CATALOGUE_URL`).
 Offline there is no attempt and nothing appears; a missing or
 broken catalogue is likewise silent. The check runs on its own
