@@ -1,4 +1,52 @@
-# ZiiJhayHatch
+# ZiiJHayHatch
+
+Extract huge ZIP files on a phone with almost no free space — no need for double the storage.
+
+<img src="docs/screenshot-1.png" alt="ZiiJHayHatch home screen" width="260">
+<img src="docs/screenshot-2.png" alt="ZiiJHayHatch extraction screen" width="260">
+
+## Features
+
+- **Reverse-order extraction with progressive truncation** — files come out last-first and the ZIP shrinks after each verified file, so peak extra space is about the size of the largest single file inside, not the whole archive. A 60 GB ZIP no longer needs 120 GB free.
+- **Per-file CRC32 verification** — if a file is damaged, extraction stops at once and the ZIP is not shrunk any further, so nothing else is lost.
+- **Resume after interruption**, an **extraction queue**, and a **rescue mode** for damaged ZIPs (copy-only recovery).
+- **"What is inside" preview** — files grouped by folder (collapsed, largest first) with a summary and search, before you extract anything.
+- **RAR and 7z support** — full listing for RAR/7z, plus real 7z extraction for Copy/LZMA/LZMA2 folders using the app's own pure-Java LZMA decoder (no library added).
+- **Space reassurance** — the app tells you the space a job actually needs before it starts, and keeps a lifetime space-saved counter.
+- **Keep-my-ZIP toggle**, low-battery auto-pause, foreground-service progress notifications, and a destination folder you choose.
+- **Tiny and fast** — roughly a 0.5 MB APK, plain Android framework APIs, smooth on low-end phones.
+
+## How it works
+
+1. The app reads the ZIP's central directory (its table of contents): every file's name, size, CRC32 check value, and position.
+2. Files are extracted in **reverse order** — the file stored last comes out first.
+3. After each file is fully written **and its CRC32 verified**, the ZIP itself is truncated to the start of the next remaining file, freeing that space immediately.
+4. When the last file is done, the ZIP has shrunk to nothing and all its files are on the phone.
+
+Both STORED and DEFLATED entries are supported. Classic ZIP only: no ZIP64, encrypted, or multi-disk ZIPs (these get a clear error message instead of a silent failure).
+
+## Requirements
+
+- Android 8.0 or newer.
+- **No root needed** for normal extraction. Root/Shizuku modes are optional, for extracting straight into protected game folders.
+- Free space roughly equal to the largest single file inside the ZIP.
+
+## Download
+
+Get ZiiJHayHatch through **ZiiJhay Hub**, or directly from the public releases catalogue:
+<https://github.com/ziijhayvfx/ziijhay-apps>
+
+Downloads there are SHA-256 verified by the Hub before install.
+
+## Credit
+
+Made by Carl Justine Dagohoy / ZiiJHayy
+
+---
+
+## Development notes & changelog
+
+The original project notes follow, preserved in full.
 
 An Android app for phones with very little free space. It opens ZIP
 files **without needing double the space**: a normal extractor needs
