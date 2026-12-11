@@ -16,7 +16,7 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Used only by the update check: at most once a day, and
          only when the phone is online, the app reads the shared
-         ZiiJhay catalogue to see whether a newer version of this
+         CJVFX catalogue to see whether a newer version of this
          app exists. Nothing is downloaded until the user taps
          Download on the update card. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -28,7 +28,7 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="ZiiJhayHatch"
+        android:label="Hatch"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SpaceExtract.Light">

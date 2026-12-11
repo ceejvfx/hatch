@@ -6,7 +6,7 @@ import java.io.File;
 import java.util.List;
 
 /**
- * Desktop proof for the ZiiJhayHatch extractor core.
+ * Desktop proof for the Hatch by CJVFX extractor core.
  *
  * Usage: TestMain <mode> <zipCopy> <destDir>
  *   mode = shrink   normal space-saving extraction; the archive copy

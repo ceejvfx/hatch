@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 /**
  * The app's small self-update check.
  *
- * The list of ZiiJhay apps (the same catalogue the ZiiJhay Hub
+ * The list of CJVFX apps (the same catalogue the CJ Hub
  * uses) lives in one JSON file in a public repository. At most
  * once a day, and only when the phone is online, this class reads
  * that file and compares the version listed for this app against
@@ -43,8 +43,14 @@ import java.security.MessageDigest;
 public final class UpdateCheck {
 
     /** The one place the shared catalogue is fetched from. */
+    /** Primary catalogue home (the CJVFX account). */
     public static final String CATALOGUE_URL =
-            "https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/catalogue.json";
+            "https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json";
+
+    /** Fallback catalogue home (the pre-rebrand account), tried
+     *  whenever the primary cannot be read. */
+    public static final String CATALOGUE_URL_FALLBACK =
+            "https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json";
 
     /** The Hub's package, offered when an entry has no direct link. */
     public static final String HUB_PACKAGE = "com.cjd.ziijhayhub";
@@ -262,8 +268,8 @@ public final class UpdateCheck {
      */
     public static DownloadResult download(Context ctx, Info info, Progress progress) {
         File dir = ApkProvider.downloadDir(ctx);
-        File target = new File(dir, "ziijhayhatch-update.apk");
-        File part = new File(dir, "ziijhayhatch-update.apk.part");
+        File target = new File(dir, "cjhatch-update.apk");
+        File part = new File(dir, "cjhatch-update.apk.part");
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(info.downloadUrl).openConnection();
@@ -341,11 +347,18 @@ public final class UpdateCheck {
         }
     }
 
-    /** Fetches the catalogue and returns this app's entry, or null. */
+    /** Fetches the catalogue (primary, then fallback) and
+     *  returns this app's entry, or null. */
     private static Info fetchEntry(Context ctx) {
+        Info info = fetchEntryFrom(ctx, CATALOGUE_URL);
+        if (info == null) info = fetchEntryFrom(ctx, CATALOGUE_URL_FALLBACK);
+        return info;
+    }
+
+    private static Info fetchEntryFrom(Context ctx, String url) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(CATALOGUE_URL).openConnection();
+            conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(15000);
             if (conn.getResponseCode() != 200) return null;

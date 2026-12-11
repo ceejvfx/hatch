@@ -5,7 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 
 /**
- * The wire protocol between ZiiJhayHatch and its privileged helper.
+ * The wire protocol between Hatch by CJVFX and its privileged helper.
  *
  * Game folders (Android/data, Android/obb) cannot be opened by a
  * normal app on newer Android. Two helpers can open them:

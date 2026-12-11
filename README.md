@@ -1,65 +1,28 @@
-# ZiiJHayHatch
-
-<p align="center"><img src="docs/banner.png" alt="ZiiJHayHatch banner" width="100%"></p>
-
-Extract huge ZIP files on a phone with almost no free space — no need for double the storage.
-
-## Features
-
-- **Reverse-order extraction with progressive truncation** — files come out last-first and the ZIP shrinks after each verified file, so peak extra space is about the size of the largest single file inside, not the whole archive. A 60 GB ZIP no longer needs 120 GB free.
-- **Per-file CRC32 verification** — if a file is damaged, extraction stops at once and the ZIP is not shrunk any further, so nothing else is lost.
-- **Resume after interruption**, an **extraction queue**, and a **rescue mode** for damaged ZIPs (copy-only recovery).
-- **"What is inside" preview** — files grouped by folder (collapsed, largest first) with a summary and search, before you extract anything.
-- **RAR and 7z support** — full listing for RAR/7z, plus real 7z extraction for Copy/LZMA/LZMA2 folders using the app's own pure-Java LZMA decoder (no library added).
-- **Space reassurance** — the app tells you the space a job actually needs before it starts, and keeps a lifetime space-saved counter.
-- **Keep-my-ZIP toggle**, low-battery auto-pause, foreground-service progress notifications, and a destination folder you choose.
-- **Tiny and fast** — roughly a 0.5 MB APK, plain Android framework APIs, smooth on low-end phones.
-
-## How it works
-
-1. The app reads the ZIP's central directory (its table of contents): every file's name, size, CRC32 check value, and position.
-2. Files are extracted in **reverse order** — the file stored last comes out first.
-3. After each file is fully written **and its CRC32 verified**, the ZIP itself is truncated to the start of the next remaining file, freeing that space immediately.
-4. When the last file is done, the ZIP has shrunk to nothing and all its files are on the phone.
-
-Both STORED and DEFLATED entries are supported. Classic ZIP only: no ZIP64, encrypted, or multi-disk ZIPs (these get a clear error message instead of a silent failure).
-
-## Requirements
-
-- Android 8.0 or newer.
-- **No root needed** for normal extraction. Root/Shizuku modes are optional, for extracting straight into protected game folders.
-- Free space roughly equal to the largest single file inside the ZIP.
-
-## Download
-
-Get ZiiJHayHatch through **ZiiJhay Hub**, or directly from the public releases catalogue:
-<https://github.com/ziijhayvfx/ziijhay-apps>
-
-Downloads there are SHA-256 verified by the Hub before install.
-
-## Screenshots
-
-<img src="docs/screenshot-1.png" alt="ZiiJHayHatch home screen" width="260">
-<img src="docs/screenshot-2.png" alt="ZiiJHayHatch extraction screen" width="260">
-
-## Credit
-
-Made by Carl Justine Dagohoy / ZiiJHayy
-
----
-
-## Development notes & changelog
-
-The original project notes follow, preserved in full.
+# Hatch by CJVFX
 
 An Android app for phones with very little free space. It opens ZIP
 files **without needing double the space**: a normal extractor needs
-room for the ZIP *and* all the files inside it. ZiiJhayHatch does not.
+room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.3 (prototype)
+- Version: 0.5 (prototype)
+## What's new in 0.5
+
+- **The family mini mascot moves in.** Bo the box is retired as
+  the app's face: the little anime host of the CJVFX family now
+  stands on the Home tab beside a big crate — the ZIP she is
+  opening. Her expressions change with the job (base smile while
+  she works, proud when it is done), her legs kick gently, and
+  the crate lid lifts with the **real extraction progress**; when
+  idle she taps the crate and a ripple answers on its lid. The
+  job-bar mini version flutters its lid while a job runs.
+- **UI polish:** the progress bars now glide to their new value
+  instead of jumping (a short framework tween, only for small
+  steps), on top of the press-scale feedback and tab fade/rise
+  transitions the app already had.
+
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 252,476 bytes (about 247 KB)** — one bundled font
+- **APK size: 346,849 bytes (about 339 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). The only library code inside is the
@@ -100,9 +63,9 @@ else is lost.
 ## Update found — the app checks for its own updates
 
 At most **once every 24 hours**, and **only when the phone is
-online**, the app quietly reads the shared ZiiJhay catalogue —
-the same JSON file the ZiiJhay Hub uses, fetched from
-`https://raw.githubusercontent.com/ZiiJhay/ziijhay-apps/main/catalogue.json`
+online**, the app quietly reads the shared CJVFX catalogue —
+the same JSON file the CJ Hub uses, fetched from
+`https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
 (the address is a single named constant, `UpdateCheck.CATALOGUE_URL`).
 Offline there is no attempt and nothing appears; a missing or
 broken catalogue is likewise silent. The check runs on its own
@@ -111,20 +74,20 @@ thread and stores only the result.
 When the catalogue lists a **higher versionCode** for this app
 than the one installed, a card appears on the Home tab:
 
-- **"Update found — ZiiJhayHatch v…"** with the entry's
+- **"Update found — Hatch by CJVFX v…"** with the entry's
   what's-new text;
 - **Download and install** — downloads the APK from the entry's
   link into the app's cache, with progress on the card, then
   hands it to the system installer (the user still confirms on
   the installer's own screen). If the entry has no direct link,
-  the button instead opens the **ZiiJhay Hub** app when it is
-  installed, or says plainly "Get it from ZiiJhay Hub";
+  the button instead opens the **CJ Hub** app when it is
+  installed, or says plainly "Get it from CJ Hub";
 - **Skip for now** — that exact version never prompts again;
   a higher one still will.
 
 The same news also **pops up inside the app**: an iOS-style
 rounded card over the dimmed screen — "Update found —
-ZiiJhayHatch v…" with the what's-new text and **Update now** /
+Hatch by CJVFX v…" with the what's-new text and **Update now** /
 **Later**. Update now runs the same download → safety check →
 installer flow (its progress lives on the Home card, so the
 popup goes there first); Later just dismisses, and the Home
@@ -208,7 +171,7 @@ library), confined to the app's own cache folder.
   code animation, no image assets) that reacts to the job: idle,
   working, done, dizzy-on-error.
 - **Choose where files go**: system folder picker, or the built-in
-  browser for browser-picked ZIPs. Default: `Downloads/ZiiJhayHatch`.
+  browser for browser-picked ZIPs. Default: `Downloads/Hatch`.
   A plain-English space check runs before starting — on the same
   storage, only the largest file needs room; on a different storage
   (e.g. SD card), the full content needs room, and starting is
@@ -239,7 +202,7 @@ library), confined to the app's own cache folder.
   true black with `#1C1C1E` cards in dark mode, big rounded corners,
   grouped lists, and iOS-style toggle switches. No emojis anywhere —
   icons are drawn vectors. The Settings → About card credits the
-  developer: "Made by Carl Justine Dagohoy" / "ZiiJhayy".
+  developer: "Made by Carl Justine Dagohoy" / "CJVFX".
 - **Motion — everything smooth, iOS-style**: buttons, rows, folder
   groups, tab items and cards ease down to 97% scale while pressed
   and spring gently back (`PressFx`, framework animators only).
@@ -291,7 +254,7 @@ library), confined to the app's own cache folder.
   screen's "Save to" gains **A game's folder**. Newer Android
   blocks ordinary apps from `Android/data` and `Android/obb`, so
   Hatch borrows the privileged-backend architecture from its
-  sister app ZiiJhayPack (same author): pick **Root** (Magisk and
+  sister app Pack by CJVFX (same author): pick **Root** (Magisk and
   friends), **Shizuku**, or **Phone folders** on the access
   screen — each with a live status line and a step-by-step guide —
   then choose the game from a list of installed apps that really

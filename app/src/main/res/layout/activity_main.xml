@@ -27,7 +27,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="ZiiJhayHatch"
+                    android:text="Hatch by CJVFX"
                     android:textColor="?attr/appInk"
                     android:textSize="34sp"
                     android:textStyle="bold" />
@@ -1028,7 +1028,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="To find and open ZIP files anywhere on your phone, ZiiJhayHatch needs All Files Access. We only open the files you choose."
+                        android:text="To find and open ZIP files anywhere on your phone, Hatch by CJVFX needs All Files Access. We only open the files you choose."
                         android:textColor="?attr/appInkSoft"
                         android:textSize="16sp" />
 
@@ -1491,7 +1491,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="ZiiJhayHatch"
+                        android:text="Hatch by CJVFX"
                         android:textColor="?attr/appInk"
                         android:textSize="17sp"
                         android:textStyle="bold" />
@@ -1523,7 +1523,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="1dp"
-                        android:text="ZiiJhayy"
+                        android:text="CJVFX"
                         android:textColor="?attr/appInkSoft"
                         android:textSize="13sp" />
 
@@ -1611,7 +1611,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Shizuku is a free helper app. While it is running, it lets ZiiJhayHatch open game folders — no root needed. You only need to start it again after the phone restarts."
+                    android:text="Shizuku is a free helper app. While it is running, it lets Hatch by CJVFX open game folders — no root needed. You only need to start it again after the phone restarts."
                     android:textColor="?attr/appInkSoft"
                     android:textSize="15sp" />
 
@@ -1843,7 +1843,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="If this phone is rooted — for example with Magisk — ZiiJhayHatch can open game folders directly. Nothing on your phone is changed; the app only reads and writes the game folders you pick."
+                    android:text="If this phone is rooted — for example with Magisk — Hatch by CJVFX can open game folders directly. Nothing on your phone is changed; the app only reads and writes the game folders you pick."
                     android:textColor="?attr/appInkSoft"
                     android:textSize="15sp" />
 
@@ -1894,7 +1894,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp"
                         android:layout_weight="1"
-                        android:text="Your root app will ask if ZiiJhayHatch may use root. On Magisk, the question pops up by itself."
+                        android:text="Your root app will ask if Hatch by CJVFX may use root. On Magisk, the question pops up by itself."
                         android:textColor="?attr/appInk"
                         android:textSize="16sp" />
                 </LinearLayout>

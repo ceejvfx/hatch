@@ -9,7 +9,7 @@ import java.io.File;
 import rikka.shizuku.Shizuku;
 
 /**
- * How ZiiJhayHatch reaches folders Android normally keeps shut —
+ * How Hatch by CJVFX reaches folders Android normally keeps shut —
  * Android/data and Android/obb on newer Android. The user picks
  * one way in on the game's-folder screen and it is remembered:
  *

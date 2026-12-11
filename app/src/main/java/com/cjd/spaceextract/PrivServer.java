@@ -20,7 +20,7 @@ import java.io.OutputStream;
  * Pure Java — it runs inside the root helper process, inside the
  * Shizuku service process, and on a desktop JVM in the proof.
  *
- * Safety: this server only ever receives paths from ZiiJhayHatch
+ * Safety: this server only ever receives paths from Hatch by CJVFX
  * itself (fixed game-folder roots plus engine-checked relative
  * paths). As a second line of defence, writes and deletes refuse
  * any path containing a ".." step.

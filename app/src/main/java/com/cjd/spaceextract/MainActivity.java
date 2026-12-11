@@ -64,7 +64,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * ZiiJhayHatch — one simple screen that changes with the job:
+ * Hatch by CJVFX — one simple screen that changes with the job:
  *   pick a file -> check what is inside -> watch progress -> see the result.
  *
  * The real work happens in ExtractionService. This screen only shows
@@ -84,7 +84,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private static final String PREF_DEST_TREE = "dest_tree_uri";
     private static final String PREF_BROWSE_SORT = "browse_sort"; // 0 size, 1 date, 2 name
     private static final String PREF_BROWSE_ZIP_ONLY = "browse_zip_only";
-    private static final String DEFAULT_FOLDER = "ZiiJhayHatch";
+    private static final String DEFAULT_FOLDER = "Hatch by CJVFX";
 
     // The four tabs of the floating tab bar.
     private static final int TAB_HOME = 0;
@@ -794,7 +794,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         // The update popup belongs to the visible app; it never
         // lingers over whatever the user moved on to.
         dismissUpdatePopup();
-        // Bo never animates (or invalidates) while the app is away.
+        // The mascot never animates (or invalidates) while the app is away.
         mascot.setHostRunning(false);
         mascotMini.setHostRunning(false);
         ExtractionState.get().removeListener(this);
@@ -1663,7 +1663,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
     /** Default destination folder for one named archive:
-     *  Downloads / ZiiJhayHatch / <name without extension>. */
+     *  Downloads / Hatch by CJVFX / <name without extension>. */
     private File defaultDestDirFor(String archiveName) {
         File downloads = Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS);
@@ -2944,6 +2944,22 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }).start();
     }
 
+    /** Progress bars glide to their new value instead of jumping —
+     *  a small tween on the framework animator, only when the step
+     *  is small enough that a glide reads as motion, not lag. */
+    private void animateProgress(final android.widget.ProgressBar bar, int to) {
+        if (bar == null) return;
+        int from = bar.getProgress();
+        if (!PressFx.animationsEnabled() || Math.abs(to - from) > 25 || to < from) {
+            bar.setProgress(to);
+            return;
+        }
+        android.animation.ObjectAnimator anim = android.animation.ObjectAnimator.ofInt(bar, "progress", from, to);
+        anim.setDuration(180);
+        anim.setInterpolator(easeOut);
+        anim.start();
+    }
+
     // ------------------------------------------------------------------
     // Screen state
     // ------------------------------------------------------------------
@@ -3017,7 +3033,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
     }
 
-    /** The floating job bar: Bo, the current file, progress, and a
+    /** The floating job bar: the mascot, the current file, progress, and a
      *  Pause/Resume button — shown on every tab while a job is
      *  running or paused, like a music app's mini-player. */
     private void refreshJobBar(ExtractionState state) {
@@ -3220,7 +3236,8 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 }
                 int pct = state.percent();
                 tvPercent.setText(pct + "%");
-                progressBar.setProgress(pct);
+                mascot.setProgress(pct / 100f);
+                animateProgress(progressBar, pct);
                 if (state.totalFiles > 0 && state.currentFile != null && !state.currentFile.isEmpty()) {
                     tvCurrentFile.setText("Extracting: " + Friendly.shortName(state.currentFile));
                     tvCurrentCount.setText("File " + state.currentIndex + " of " + state.totalFiles
@@ -3229,7 +3246,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                     tvCurrentFile.setText("Getting ready…");
                     tvCurrentCount.setText("");
                 }
-                progressFile.setProgress(state.currentFilePercent());
+                animateProgress(progressFile, state.currentFilePercent());
                 tvFreed.setText(state.keepZip
                         ? "Your ZIP is being kept, just as you chose."
                         : "Space saved: " + Friendly.formatBytes(state.freedBytes));
@@ -3237,6 +3254,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 break;
             }
             case DONE: {
+                mascot.setProgress(1f);
                 mascot.setMood(MascotView.Mood.DONE);
                 sectionResult.setVisibility(View.VISIBLE);
                 if (state.queueSummary != null && state.queueTotal > 1) {
@@ -3404,13 +3422,13 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         sectionUpdate.setVisibility(View.VISIBLE);
         String name = info.versionName == null || info.versionName.isEmpty()
                 ? "" : " v" + info.versionName;
-        tvUpdateTitle.setText("Update found — ZiiJhayHatch" + name);
+        tvUpdateTitle.setText("Update found — Hatch by CJVFX" + name);
         tvUpdateBody.setText(info.whatsNew == null || info.whatsNew.isEmpty()
-                ? "A newer version of ZiiJhayHatch is ready."
+                ? "A newer version of Hatch by CJVFX is ready."
                 : info.whatsNew);
         if (!updateDownloading) {
             btnUpdateInstall.setText(info.downloadUrl == null || info.downloadUrl.isEmpty()
-                    ? "Get it from ZiiJhay Hub" : "Download and install");
+                    ? "Get it from CJ Hub" : "Download and install");
         }
     }
 
@@ -3461,7 +3479,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         TextView title = new TextView(this);
         String name = info.versionName == null || info.versionName.isEmpty()
                 ? "" : " v" + info.versionName;
-        title.setText("Update found — ZiiJhayHatch" + name);
+        title.setText("Update found — Hatch by CJVFX" + name);
         title.setTextColor(themeColor(R.attr.appInk));
         title.setTextSize(20);
         title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
@@ -3469,7 +3487,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
         TextView body = new TextView(this);
         body.setText(info.whatsNew == null || info.whatsNew.isEmpty()
-                ? "A newer version of ZiiJhayHatch is ready."
+                ? "A newer version of Hatch by CJVFX is ready."
                 : info.whatsNew);
         body.setTextColor(themeColor(R.attr.appInkSoft));
         body.setTextSize(15);
@@ -3587,13 +3605,13 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                         tvUpdateCheckStatus.setVisibility(View.GONE);
                         showUpdatePopup(info);
                     } else if (running) {
-                        tvUpdateCheckStatus.setText("Update found — ZiiJhayHatch"
+                        tvUpdateCheckStatus.setText("Update found — Hatch by CJVFX"
                                 + name + " is ready. It will pop up when the "
                                 + "current job finishes.");
                     } else {
                         // This version's popup was already shown
                         // once; the Home card still offers it.
-                        tvUpdateCheckStatus.setText("ZiiJhayHatch" + name
+                        tvUpdateCheckStatus.setText("Hatch by CJVFX" + name
                                 + " is ready — the update card is on the "
                                 + "Home tab.");
                     }
@@ -3628,7 +3646,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             if (hub != null) {
                 startActivity(hub);
             } else {
-                Toast.makeText(this, "Get the update from ZiiJhay Hub",
+                Toast.makeText(this, "Get the update from CJ Hub",
                         Toast.LENGTH_LONG).show();
             }
             return;
@@ -3687,7 +3705,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private void launchApkInstaller(File apk) {
         if (!getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(this,
-                    "Allow ZiiJhayHatch to install apps, then come back and tap Download and install again.",
+                    "Allow Hatch by CJVFX to install apps, then come back and tap Download and install again.",
                     Toast.LENGTH_LONG).show();
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every desktop proof for ZiiJhayHatch:
+# Runs every desktop proof for Hatch by CJVFX:
 #   1. TestMain shrink / keep / corrupt - the original shrink engine
 #      proofs (archive ends at 0 bytes; Keep leaves it untouched; a
 #      damaged file stops extraction without over-truncating).
@@ -36,7 +36,7 @@ javac -encoding UTF-8 -d "$OUT" \
     desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java
 
 {
-    echo "=== ZiiJhayHatch desktop proofs — $(date) ==="
+    echo "=== Hatch by CJVFX desktop proofs — $(date) ==="
     echo
     python3 desktop-test/make_test_zip.py > /dev/null
     python3 desktop-test/make_fixtures.py > /dev/null

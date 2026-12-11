@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.zip.CRC32;
 
 /**
- * A plain reader for the archive formats ZiiJhayHatch does not
+ * A plain reader for the archive formats Hatch by CJVFX does not
  * shrink: 7z and RAR. These are opened the normal way — the
  * archive file is never modified, every file is written out in
  * full, and each file that carries a CRC32 is checked against it

@@ -16,7 +16,7 @@ import java.io.FileNotFoundException;
  * libraries. It only ever serves files from the app's own "apks"
  * download folder, and it is not exported — the installer
  * receives a read grant for one file at a time. (Same pattern as
- * the ZiiJhay Hub's provider, written for this app.)
+ * the CJ Hub's provider, written for this app.)
  */
 public class ApkProvider extends ContentProvider {
 

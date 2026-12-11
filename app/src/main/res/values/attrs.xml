@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- ZiiJhayHatch iOS-style theme colors, set by the light/dark themes. -->
+    <!-- Hatch by CJVFX iOS-style theme colors, set by the light/dark themes. -->
     <attr name="appBg" format="color" />
     <attr name="appSurface" format="color" />
     <attr name="appInk" format="color" />
