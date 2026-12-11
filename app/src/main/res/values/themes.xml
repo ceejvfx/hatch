@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Buttons the iOS way: sentence case, never ALL-CAPS. -->
+    <style name="AppButton" parent="android:Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/inter_family</item>
+    </style>
+
+    <!-- iOS (light): grouped background #F2F2F7, white cards, iOS blue. -->
+    <style name="Theme.SpaceExtract.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/inter_family</item>
+        <item name="android:buttonStyle">@style/AppButton</item>
+        <item name="android:colorBackground">#F2F2F7</item>
+        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:textColorPrimary">#1D1D1F</item>
+        <item name="android:textColorSecondary">#6E6E73</item>
+        <item name="android:statusBarColor">#F2F2F7</item>
+        <item name="android:navigationBarColor">#F2F2F7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="appBg">#F2F2F7</item>
+        <item name="appSurface">#FFFFFF</item>
+        <item name="appInk">#1D1D1F</item>
+        <item name="appInkSoft">#6E6E73</item>
+        <item name="appAccent">#007AFF</item>
+        <item name="appAccentInk">#FFFFFF</item>
+        <item name="appWarnBg">#FFF3D0</item>
+        <item name="appWarnInk">#6B5310</item>
+        <item name="appGood">#1E9E50</item>
+        <item name="appError">#D70015</item>
+        <item name="appLine">#E5E5EA</item>
+        <item name="appFill">#EFEFF4</item>
+        <item name="appSegSelected">#FFFFFF</item>
+        <item name="appBarBg">#E6FFFFFF</item>
+    </style>
+
+    <!-- iOS (dark): true black, #1C1C1E cards, iOS blue (bright). -->
+    <style name="Theme.SpaceExtract.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/inter_family</item>
+        <item name="android:buttonStyle">@style/AppButton</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#98989F</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="appBg">#000000</item>
+        <item name="appSurface">#1C1C1E</item>
+        <item name="appInk">#FFFFFF</item>
+        <item name="appInkSoft">#98989F</item>
+        <item name="appAccent">#0A84FF</item>
+        <item name="appAccentInk">#FFFFFF</item>
+        <item name="appWarnBg">#3A2E10</item>
+        <item name="appWarnInk">#FFD60A</item>
+        <item name="appGood">#30D158</item>
+        <item name="appError">#FF453A</item>
+        <item name="appLine">#38383A</item>
+        <item name="appFill">#2C2C2E</item>
+        <item name="appSegSelected">#636366</item>
+        <item name="appBarBg">#D91C1C1E</item>
+    </style>
+
+</resources>

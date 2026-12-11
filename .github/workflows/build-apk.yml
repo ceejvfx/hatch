@@ -1,0 +1,185 @@
+name: Build debug APK
+
+# Auto-builds a debug APK (signed with a throwaway key generated on
+# the runner - never the release key) on every push to main, and on
+# demand from the Actions tab. The APK is uploaded as a workflow
+# artifact. This replicates the project's manual build
+# (aidl -> aapt2 -> javac -> d8 -> zipalign -> apksigner); there is
+# no Gradle wrapper in this repo, so CI drives the same tools
+# directly and downloads the declared dependencies from Google
+# Maven / Maven Central.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ZiiJHayHatch debug APK
+    runs-on: ubuntu-latest
+    env:
+      APK_NAME: ziijhayhatch-debug.apk
+      DEPS: |
+            dev.rikka.shizuku:api:13.1.5:aar
+            dev.rikka.shizuku:provider:13.1.5:aar
+            dev.rikka.shizuku:aidl:13.1.5:aar
+            dev.rikka.shizuku:shared:13.1.5:aar
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_ID=$(grep -oP "applicationId\s+['\"]\K[^'\"]+" app/build.gradle | head -n1)
+          VERSION_CODE=$(grep -oP "versionCode\s+\K[0-9]+" app/build.gradle | head -n1)
+          VERSION_NAME=$(grep -oP "versionName\s+['\"]\K[^'\"]+" app/build.gradle | head -n1)
+          echo "Building $APP_ID $VERSION_NAME ($VERSION_CODE)"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          AJAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          WORK=ci-build
+          rm -rf "$WORK" dist
+          mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/dex" "$WORK/deps" "$WORK/jars" "$WORK/res" "$WORK/assets" "$WORK/lib" dist
+
+          echo "## download dependencies"
+          while IFS=: read -r group artifact version ext; do
+            [ -n "$group" ] || continue
+            path="${group//.//}/$artifact/$version/$artifact-$version.$ext"
+            echo "  $group:$artifact:$version:$ext"
+            curl -fsSL --retry 3 -o "$WORK/deps/$artifact-$version.$ext" \
+              "https://dl.google.com/dl/android/maven2/$path" \
+            || curl -fsSL --retry 3 -o "$WORK/deps/$artifact-$version.$ext" \
+              "https://repo1.maven.org/maven2/$path"
+          done <<< "$DEPS"
+
+          echo "## extract dependencies"
+          LIB_RES=()
+          EXTRA_PKGS=()
+          for dep in "$WORK"/deps/*; do
+            name=$(basename "$dep")
+            case "$name" in
+              *.jar) cp "$dep" "$WORK/jars/$name" ;;
+              *.aar)
+                base="${name%.aar}"
+                mkdir -p "$WORK/aar/$base"
+                unzip -o -q "$dep" -d "$WORK/aar/$base"
+                if [ -f "$WORK/aar/$base/classes.jar" ]; then
+                  cp "$WORK/aar/$base/classes.jar" "$WORK/jars/$base.jar"
+                fi
+                if [ -d "$WORK/aar/$base/assets" ]; then
+                  cp -r "$WORK/aar/$base/assets/." "$WORK/assets/"
+                fi
+                for abi in arm64-v8a armeabi-v7a; do
+                  if [ -d "$WORK/aar/$base/jni/$abi" ]; then
+                    mkdir -p "$WORK/lib/$abi"
+                    cp "$WORK/aar/$base/jni/$abi/"*.so "$WORK/lib/$abi/" 2>/dev/null || true
+                  fi
+                done
+                if [ -d "$WORK/aar/$base/res" ] && [ -n "$(find "$WORK/aar/$base/res" -type f -print -quit)" ]; then
+                  "$BT/aapt2" compile --dir "$WORK/aar/$base/res" -o "$WORK/res/$base.zip"
+                  LIB_RES+=("$WORK/res/$base.zip")
+                  pkg=$(grep -o 'package="[^"]*"' "$WORK/aar/$base/AndroidManifest.xml" | head -n1 | sed 's/package="//; s/"//')
+                  if [ -n "$pkg" ]; then
+                    case " ${EXTRA_PKGS[*]:-} " in
+                      *" $pkg "*) ;;
+                      *) EXTRA_PKGS+=("$pkg") ;;
+                    esac
+                  fi
+                fi
+                ;;
+            esac
+          done
+          if [ -d app/src/main/assets ]; then
+            cp -r app/src/main/assets/. "$WORK/assets/"
+          fi
+
+          echo "## manifest"
+          APP_ID="$APP_ID" python3 - << 'PY'
+          import os, re
+          src = open("app/src/main/AndroidManifest.xml").read()
+          app_id = os.environ["APP_ID"]
+          src = src.replace("${applicationId}", app_id)
+          if 'package="' not in src.split(">", 1)[0]:
+              src = src.replace("<manifest ", f'<manifest package="{app_id}" ', 1)
+          open("ci-build/AndroidManifest.xml", "w").write(src)
+          PY
+
+          echo "## aidl"
+          for aidl in $(grep -rl '^interface ' app/src/main/aidl --include='*.aidl' || true); do
+            "$BT/aidl" -Iapp/src/main/aidl -o"$WORK/gen" "$aidl"
+          done
+
+          echo "## aapt2 compile + link"
+          "$BT/aapt2" compile --dir app/src/main/res -o "$WORK/res.zip"
+          LINK_ARGS=(-o "$WORK/base.apk" -I "$AJAR"
+            --manifest "$WORK/AndroidManifest.xml"
+            --min-sdk-version 26 --target-sdk-version 34
+            --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
+            --java "$WORK/gen")
+          if [ -n "$(find "$WORK/assets" -type f -print -quit)" ]; then
+            LINK_ARGS+=(-A "$WORK/assets")
+          fi
+          if [ "${#EXTRA_PKGS[@]}" -gt 0 ]; then
+            LINK_ARGS+=(--extra-packages "$(IFS=:; echo "${EXTRA_PKGS[*]}")")
+          fi
+          "$BT/aapt2" link "${LINK_ARGS[@]}" "$WORK/res.zip" "${LIB_RES[@]}"
+
+          echo "## javac"
+          find app/src/main/java "$WORK/gen" -name '*.java' > "$WORK/sources.txt"
+          CP="$AJAR"
+          for jar in "$WORK"/jars/*.jar; do CP="$CP:$jar"; done
+          javac -encoding UTF-8 -cp "$CP" -d "$WORK/classes" @"$WORK/sources.txt"
+
+          echo "## d8"
+          jar --create --file "$WORK/classes.jar" -C "$WORK/classes" .
+          "$BT/d8" --min-api 26 --lib "$AJAR" --output "$WORK/dex" \
+            "$WORK/classes.jar" "$WORK"/jars/*.jar
+
+          echo "## package + align + sign (throwaway debug key)"
+          cp "$WORK/base.apk" "$WORK/unaligned.apk"
+          (cd "$WORK/dex" && zip -q "../unaligned.apk" classes*.dex)
+          if [ -n "$(find "$WORK/lib" -type f -print -quit)" ]; then
+            (cd "$WORK" && zip -q -r unaligned.apk lib)
+          fi
+          "$BT/zipalign" -f -p 4 "$WORK/unaligned.apk" "$WORK/aligned.apk"
+          keytool -genkeypair -keystore "$WORK/debug.keystore" -storepass android \
+            -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          "$BT/apksigner" sign --ks "$WORK/debug.keystore" --ks-pass pass:android \
+            --key-pass pass:android --ks-key-alias androiddebugkey \
+            --out "dist/$APK_NAME" "$WORK/aligned.apk"
+
+          echo "## verify"
+          "$BT/apksigner" verify --print-certs "dist/$APK_NAME"
+          "$BT/aapt2" dump badging "dist/$APK_NAME" > "$WORK/badging.txt"
+          head -n 3 "$WORK/badging.txt"
+          ls -lh "dist/$APK_NAME"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ziijhayhatch-debug-apk
+          path: dist/ziijhayhatch-debug.apk
+          if-no-files-found: error

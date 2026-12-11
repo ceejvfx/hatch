@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inter (SIL Open Font License 1.1 — see LICENSE-Inter.txt in the
+     project root), two static weights: Regular and Bold. Inter is
+     the open-license stand-in for Apple's SF Pro; Apple's own font
+     files are license-restricted to Apple platforms and are NOT used. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/inter_regular"
+        android:fontStyle="normal"
+        android:fontWeight="400" />
+    <font
+        android:font="@font/inter_bold"
+        android:fontStyle="normal"
+        android:fontWeight="700" />
+</font-family>

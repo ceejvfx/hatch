@@ -1,0 +1,16 @@
+# Signing secrets — never commit
+signing/
+keystore-info.txt
+*.keystore
+*.jks
+
+# Build outputs
+.gradle/
+build/
+app/build/
+*/build/
+*.apk
+*.aab
+
+# Local machine config
+local.properties

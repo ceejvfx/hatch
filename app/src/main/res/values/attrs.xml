@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ZiiJhayHatch iOS-style theme colors, set by the light/dark themes. -->
+    <attr name="appBg" format="color" />
+    <attr name="appSurface" format="color" />
+    <attr name="appInk" format="color" />
+    <attr name="appInkSoft" format="color" />
+    <attr name="appAccent" format="color" />
+    <attr name="appAccentInk" format="color" />
+    <attr name="appWarnBg" format="color" />
+    <attr name="appWarnInk" format="color" />
+    <attr name="appGood" format="color" />
+    <attr name="appError" format="color" />
+    <attr name="appLine" format="color" />
+    <attr name="appFill" format="color" />
+    <attr name="appSegSelected" format="color" />
+    <attr name="appBarBg" format="color" />
+</resources>
