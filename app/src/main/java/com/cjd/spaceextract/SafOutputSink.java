@@ -10,7 +10,7 @@ import java.util.Map;
 /**
  * OutputSink that writes into the folder the user picked.
  * The sink is rooted at a folder inside the picked tree
- * (for example Downloads/SpaceExtract/<zip name>).
+ * (for example Downloads/Hatch by CJVFX/<zip name>).
  *
  * Android-only.
  */

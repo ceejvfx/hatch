@@ -49,7 +49,7 @@ public class PrivShizukuService extends IPrivPipe.Stub {
                 } catch (Exception ignored) {
                     // The app closed the conversation.
                 }
-            }, "ziijhaypack-priv");
+            }, "hatch-priv");
             worker.setDaemon(true);
             worker.start();
             return new PrivPipeEnds(toApp[0], fromApp[1]);

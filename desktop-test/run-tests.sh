@@ -33,13 +33,18 @@ javac -encoding UTF-8 -d "$OUT" \
     $SRC/GameFolders.java $SRC/UpdatePopupPolicy.java \
     desktop-test/TestMain.java desktop-test/GroupTestMain.java \
     desktop-test/RescueTestMain.java desktop-test/SimpleTestMain.java \
-    desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java
+    desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java \
+    desktop-test/AuditTestMain.java
 
 {
     echo "=== Hatch by CJVFX desktop proofs — $(date) ==="
     echo
     python3 desktop-test/make_test_zip.py > /dev/null
-    python3 desktop-test/make_fixtures.py > /dev/null
+    if python3 -c "import py7zr" 2>/dev/null; then
+        python3 desktop-test/make_fixtures.py > /dev/null
+    else
+        echo "(py7zr not installed - using the fixtures already in desktop-test/fixtures)"
+    fi
 
     echo "### 1. Shrink engine (original proofs)"
     for mode in shrink keep corrupt; do
@@ -86,6 +91,10 @@ javac -encoding UTF-8 -d "$OUT" \
 
     echo "### 7. Update popup decision"
     java -cp "$OUT" com.cjd.spaceextract.UpdateTestMain
+    echo
+
+    echo "### 8. Audit regressions (preflight + path cleaning)"
+    java -cp "$OUT" AuditTestMain
     echo
 
     echo "ALL DESKTOP PROOFS PASSED"

@@ -127,9 +127,13 @@ public class QueueState {
             }
             o.put("specs", arr);
             byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
-            try (FileOutputStream out = new FileOutputStream(file(ctx))) {
+            File target = file(ctx);
+            File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
                 out.write(bytes);
+                out.getFD().sync();
             }
+            if (!tmp.renameTo(target)) tmp.delete();
         } catch (Exception ignored) {
         }
     }

@@ -5,7 +5,23 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.5 (prototype)
+- Version: 0.8
+## What's new in 0.8
+
+- **Safety audit fixes.** Before anything is extracted or the ZIP
+  shrinks, Hatch now checks the whole file list: entries whose
+  bytes overlap, duplicate file names, file/folder name clashes,
+  unsupported compression, and out-of-bounds positions are refused
+  with the ZIP left completely untouched. A file that expands past
+  its declared size is treated as damaged, half-written outputs
+  are removed, and 7z/RAR entry names are cleaned the same way ZIP
+  names always were.
+- **Resume records are written atomically**, so a kill mid-save
+  cannot tear the job file the ZIP's remaining contents depend on.
+- **Update check hardening:** a failed catalogue read no longer
+  suppresses checks for 24 hours, downloads must be HTTPS and are
+  size-capped, and the SHA-256 check is unchanged.
+
 ## What's new in 0.5
 
 - **The family mini mascot moves in.** Bo the box is retired as
@@ -22,7 +38,7 @@ room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
   transitions the app already had.
 
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
-- **APK size: 346,849 bytes (about 339 KB)** — one bundled font
+- **APK size: 520,099 bytes (about 508 KB)** — one bundled font
   (Inter, open license — the closest open stand-in for Apple's
   SF Pro, which cannot legally be bundled in an Android app;
   see `LICENSE-Inter.txt`). The only library code inside is the
@@ -65,7 +81,7 @@ else is lost.
 At most **once every 24 hours**, and **only when the phone is
 online**, the app quietly reads the shared CJVFX catalogue —
 the same JSON file the CJ Hub uses, fetched from
-`https://raw.githubusercontent.com/ziijhayvfx/ziijhay-apps/main/catalogue.json`
+`https://raw.githubusercontent.com/ceejvfx/ceejvfx-apps/main/catalogue.json`
 (the address is a single named constant, `UpdateCheck.CATALOGUE_URL`).
 Offline there is no attempt and nothing appears; a missing or
 broken catalogue is likewise silent. The check runs on its own
@@ -147,7 +163,7 @@ library), confined to the app's own cache folder.
   semi-transparent fill on every API level — no blur libraries.
 - **Floating job bar**: while a job runs or is paused, a
   mini-player-style bar floats above the tab bar on every tab —
-  small Bo, current file, percent, and a **Pause/Resume** button.
+  the mini mascot, current file, percent, and a **Pause/Resume** button.
   Pause takes effect between files (never mid-file), with the job
   saved, so Resume always continues exactly where it stopped.
   Tapping the bar opens the full progress screen on Home.
@@ -167,11 +183,10 @@ library), confined to the app's own cache folder.
   notification (percent, current file, space saved). Done/stopped
   notifications when it finishes. A friendly battery-settings card
   (on the Settings tab) helps on phones that kill background apps.
-- **Mascot "Bo"**: an original box character (pure vector drawing +
-  code animation, no image assets) that reacts to the job: idle,
-  working, done, dizzy-on-error.
+- **Mini mascot**: the CJVFX family's little anime host reacts to
+  the job (idle, working, done, error) beside her crate.
 - **Choose where files go**: system folder picker, or the built-in
-  browser for browser-picked ZIPs. Default: `Downloads/Hatch`.
+  browser for browser-picked ZIPs. Default: `Downloads/Hatch by CJVFX/`.
   A plain-English space check runs before starting — on the same
   storage, only the largest file needs room; on a different storage
   (e.g. SD card), the full content needs room, and starting is
@@ -188,7 +203,7 @@ library), confined to the app's own cache folder.
   and cached. Returning shows the cached state at once; a quiet
   background refresh runs only when something actually changed
   (the saved job is re-read only when its file's stamp moved, the
-  folder only when the folder itself changed). Bo's animation
+  folder only when the folder itself changed). The mascot's animation
   loops pause while the app is in the background and resume when
   it comes back, and the result screens build their per-file
   lists once per job instead of on every return.
@@ -229,12 +244,12 @@ library), confined to the app's own cache folder.
   no longer needs a very long scroll; verified by the desktop
   group test (50,000 files grouped in 49 ms).
 - **Four tabs on a floating frosted-glass pill bar** — Home /
-  My Files / History / Settings — so Home holds only Bo, one
+  My Files / History / Settings — so Home holds only the mascot, one
   "Choose a ZIP File" button, Find Big ZIP Files, and the space-saved
   counter; the file browser lives in My Files, past jobs in History,
   and Appearance plus the battery card in Settings. While a job runs,
   a **floating job bar** sits above the tab bar on every tab showing
-  little Bo, the current file, the percent, and a Pause button —
+  the mini mascot, the current file, the percent, and a Pause button —
   one tap opens the full progress screen.
 - All user text is plain, simple English. Technical per-file results
   hide behind an optional "See details" area ("OK" / "Damaged").
@@ -290,7 +305,7 @@ library), confined to the app's own cache folder.
   a low battery) saves the whole queue to continue later.
 - **Low-battery auto-pause**: during any job, if the battery
   falls to 15% or lower and the phone is not charging, the job
-  pauses by itself; Bo shows the paused mood and the
+  pauses by itself; the mascot shows the paused mood and the
   notification, job bar and progress screen all say "Paused —
   battery is low (N%). Plug in or tap Resume." Resume stays
   manual. Settings has a toggle ("Pause when the battery is

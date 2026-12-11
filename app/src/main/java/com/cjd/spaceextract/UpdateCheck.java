@@ -57,6 +57,8 @@ public final class UpdateCheck {
 
     private static final long CHECK_EVERY_MS = 24L * 60L * 60L * 1000L;
     private static final int MAX_CATALOGUE_BYTES = 512 * 1024;
+    private static final long MAX_DOWNLOAD_BYTES = 200L * 1024L * 1024L;
+    private static volatile long lastAutoAttemptMs = 0;
 
     private static final String PREF_LAST_CHECK = "update_last_check_ms";
     private static final String PREF_SKIPPED = "update_skipped_version";
@@ -135,10 +137,17 @@ public final class UpdateCheck {
                 SharedPreferences p = prefs(ctx);
                 long last = p.getLong(PREF_LAST_CHECK, 0);
                 if (System.currentTimeMillis() - last < CHECK_EVERY_MS) return;
+                // A failed read must not suppress checks for a day;
+                // only a successful one starts the 24-hour clock.
+                // Within one app run, do not retry in a tight loop.
+                if (System.currentTimeMillis() - lastAutoAttemptMs < 60L * 60L * 1000L) return;
                 if (!isOnline(ctx)) return; // offline: no attempt, no UI
-                p.edit().putLong(PREF_LAST_CHECK, System.currentTimeMillis()).apply();
+                lastAutoAttemptMs = System.currentTimeMillis();
                 Info found = fetchEntry(ctx);
-                if (found != null) storeFound(ctx, found);
+                if (found != null) {
+                    p.edit().putLong(PREF_LAST_CHECK, System.currentTimeMillis()).apply();
+                    storeFound(ctx, found);
+                }
                 if (onFound != null && pendingUpdate(ctx) != null) onFound.run();
             } catch (Exception ignored) {
                 // An update check must never disturb the app.
@@ -237,13 +246,13 @@ public final class UpdateCheck {
                 if (!isOnline(ctx)) {
                     result = CheckResult.OFFLINE;
                 } else {
-                    prefs(ctx).edit()
-                            .putLong(PREF_LAST_CHECK, System.currentTimeMillis())
-                            .apply();
                     Info found = fetchEntry(ctx);
                     if (found == null) {
                         result = CheckResult.FAILED;
                     } else {
+                        prefs(ctx).edit()
+                                .putLong(PREF_LAST_CHECK, System.currentTimeMillis())
+                                .apply();
                         storeFound(ctx, found);
                         result = pendingUpdate(ctx) != null
                                 ? CheckResult.FOUND : CheckResult.LATEST;
@@ -272,24 +281,31 @@ public final class UpdateCheck {
         File part = new File(dir, "cjhatch-update.apk.part");
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(info.downloadUrl).openConnection();
+            URL url = new URL(info.downloadUrl);
+            if (!"https".equalsIgnoreCase(url.getProtocol())) {
+                return new DownloadResult(null, false);
+            }
+            conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return new DownloadResult(null, false);
             long total = conn.getContentLengthLong();
+            if (total > MAX_DOWNLOAD_BYTES) return new DownloadResult(null, false);
             long done = 0;
             try (InputStream in = conn.getInputStream();
                  FileOutputStream out = new FileOutputStream(part)) {
                 byte[] buf = new byte[32768];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
                     done += n;
+                    if (done > MAX_DOWNLOAD_BYTES) throw new java.io.IOException("Too large");
+                    out.write(buf, 0, n);
                     if (progress != null) progress.onProgress(done, total);
                 }
             }
             if (!part.isFile() || part.length() == 0) {
+                part.delete();
                 return new DownloadResult(null, false);
             }
             if (total > 0 && part.length() != total) {
@@ -378,6 +394,7 @@ public final class UpdateCheck {
                 JSONObject app = apps.optJSONObject(i);
                 if (app == null) continue;
                 if (!ctx.getPackageName().equals(app.optString("package"))) continue;
+                if (app.optInt("versionCode", 0) <= 0) return null;
                 return new Info(
                         app.optInt("versionCode", 0),
                         app.optString("versionName", ""),

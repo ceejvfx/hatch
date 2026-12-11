@@ -184,13 +184,18 @@ public final class SimpleArchive {
                 if (listener != null && listener.shouldStop()) {
                     throw new StoppedException();
                 }
+                String rel = SpaceExtractor.cleanRelativePath(e.name);
                 if (e.directory) {
-                    sink.makeDirs(e.name);
+                    if (rel != null) sink.makeDirs(rel);
                     result.entries.add(new EntryResult(e.name, true, 0));
                     if (listener != null) listener.onEntryDone(e, true, 0);
                     continue;
                 }
-                if (!e.supported) {
+                if (!e.supported || rel == null
+                        || (e.folderKey < 0 && e.packedSize != e.size)) {
+                    if (rel == null || (e.folderKey < 0 && e.packedSize != e.size)) {
+                        if (result.failedEntry == null) result.failedEntry = e.name;
+                    }
                     result.entries.add(new EntryResult(e.name, false, 0));
                     if (listener != null) listener.onEntryDone(e, true, 0);
                     continue;
@@ -198,7 +203,7 @@ public final class SimpleArchive {
                 if (listener != null) listener.onEntryStart(e);
                 long written = 0;
                 CRC32 crc = new CRC32();
-                try (OutputStream out = sink.open(e.name)) {
+                try (OutputStream out = sink.open(rel)) {
                     if (e.folderKey >= 0) {
                         if (e.folderKey != activeFolder) {
                             if (folderIn != null) folderIn.close();
@@ -256,12 +261,15 @@ public final class SimpleArchive {
                             written += n;
                         }
                     }
+                } catch (IOException bad) {
+                    try { sink.delete(rel); } catch (IOException ignored) { }
+                    throw bad;
                 }
                 boolean ok = written == e.size
                         && (!e.hasCrc || crc.getValue() == e.crc);
                 if (!ok) {
                     try {
-                        sink.delete(e.name);
+                        sink.delete(rel);
                     } catch (IOException ignored) {
                     }
                     if (result.failedEntry == null) result.failedEntry = e.name;

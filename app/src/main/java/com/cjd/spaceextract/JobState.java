@@ -204,8 +204,17 @@ public class JobState {
             }
             o.put("entries", arr);
             byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
-            try (FileOutputStream out = new FileOutputStream(target)) {
+            // Atomic replace: a kill mid-save must never leave a
+            // torn job file, because the ZIP may already have
+            // shrunk and this record is the only way to resume.
+            File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
                 out.write(bytes);
+                out.getFD().sync();
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.delete();
+                throw new java.io.IOException("Could not save the job.");
             }
         } catch (Exception ignored) {
             // If saving fails, the worst case is that this one job

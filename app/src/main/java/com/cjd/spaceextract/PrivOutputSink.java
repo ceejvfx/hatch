@@ -24,6 +24,9 @@ public class PrivOutputSink implements OutputSink {
     }
 
     static String join(String root, String rel) {
+        for (String seg : rel.replace('\\', '/').split("/")) {
+            if (seg.equals("..")) throw new IllegalArgumentException("Unsafe path: " + rel);
+        }
         String r = rel;
         while (r.startsWith("/")) r = r.substring(1);
         if (r.isEmpty()) return root;

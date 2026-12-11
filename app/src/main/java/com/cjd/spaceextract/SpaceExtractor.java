@@ -5,7 +5,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.zip.Inflater;
 
@@ -136,6 +138,10 @@ public class SpaceExtractor {
         if (cdSize > Integer.MAX_VALUE - 8) {
             throw new IOException("ZIP directory is too large.");
         }
+        long eocdOffset = length - tailSize + eocdPos;
+        if (cdOffset > eocdOffset || cdSize > eocdOffset - cdOffset) {
+            throw new IOException("ZIP directory is damaged.");
+        }
 
         byte[] cd = new byte[(int) cdSize];
         readFully(file, cdOffset, cd, 0, cd.length);
@@ -169,6 +175,11 @@ public class SpaceExtractor {
                 throw new IOException("ZIP64 files are not supported by this prototype.");
             }
 
+            if (nameLen > cd.length - (pos + 46)
+                    || extraLen > cd.length - (pos + 46 + nameLen)
+                    || commentLen > cd.length - (pos + 46 + nameLen + extraLen)) {
+                throw new IOException("ZIP directory is damaged.");
+            }
             e.name = new String(cd, pos + 46, nameLen, StandardCharsets.UTF_8);
             e.directory = e.name.endsWith("/");
             entries.add(e);
@@ -179,6 +190,9 @@ public class SpaceExtractor {
         // Resolve each entry's data start by parsing its local header.
         byte[] lh = new byte[30];
         for (EntryInfo e : entries) {
+            if (e.localHeaderOffset > cdOffset - 30) {
+                throw new IOException("ZIP file is damaged (bad position for " + e.name + ").");
+            }
             readFully(file, e.localHeaderOffset, lh, 0, 30);
             if (u32(lh, 0) != SIG_LOCAL_HEADER) {
                 throw new IOException("ZIP file is damaged (bad local header for " + e.name + ").");
@@ -186,8 +200,11 @@ public class SpaceExtractor {
             int nameLen = u16(lh, 26);
             int extraLen = u16(lh, 28);
             e.dataStart = e.localHeaderOffset + 30L + nameLen + extraLen;
+            if (e.dataStart > cdOffset || e.compressedSize > cdOffset - e.dataStart) {
+                throw new IOException("ZIP file is damaged (bad size for " + e.name + ").");
+            }
         }
-
+        validateLayout(entries, cdOffset);
         return entries;
     }
 
@@ -222,6 +239,21 @@ public class SpaceExtractor {
     public Result extract(ArchiveFile file, List<EntryInfo> entries,
                           OutputSink sink, ProgressListener listener,
                           boolean keepArchive) throws IOException {
+        // Preflight BEFORE anything is written or truncated: an
+        // unsupported method, an unsafe/duplicate path, or entries
+        // whose bytes overlap must never be discovered halfway,
+        // after earlier files have already consumed part of the ZIP.
+        validateLayout(entries, file.length());
+        for (EntryInfo e : entries) {
+            if (!e.directory && e.method != METHOD_STORED && e.method != METHOD_DEFLATED) {
+                throw new IOException("Unsupported ZIP compression method "
+                        + e.method + " at " + e.name
+                        + ". Nothing was extracted and the ZIP was not changed.");
+            }
+            if (e.method == METHOD_STORED && e.compressedSize != e.uncompressedSize) {
+                throw new IOException("ZIP file is damaged (bad size for " + e.name + ").");
+            }
+        }
         Result result = new Result();
         result.totalEntries = entries.size();
         long originalSize = file.length();
@@ -328,6 +360,64 @@ public class SpaceExtractor {
         return result;
     }
 
+    /** Entries must occupy separate, in-bounds stretches of the
+     *  archive and map to separate output paths. Reverse-order
+     *  truncation is only safe when no remaining entry's bytes lie
+     *  inside a stretch that an earlier truncation removes. */
+    static void validateLayout(List<EntryInfo> entries, long limit) throws IOException {
+        List<EntryInfo> sorted = new ArrayList<>(entries);
+        sorted.sort(Comparator.comparingLong(e -> e.localHeaderOffset));
+        long prevEnd = 0;
+        Set<String> paths = new HashSet<>();
+        Set<String> filePaths = new HashSet<>();
+        Set<String> dirPaths = new HashSet<>();
+        for (EntryInfo e : sorted) {
+            if (e.name == null || e.localHeaderOffset < 0 || e.dataStart < e.localHeaderOffset + 30
+                    || e.compressedSize < 0 || e.uncompressedSize < 0
+                    || e.dataStart > limit || e.compressedSize > limit - e.dataStart) {
+                throw new IOException("ZIP file is damaged (bad position for " + e.name + ").");
+            }
+            if (e.localHeaderOffset < prevEnd) {
+                throw new IOException("ZIP file is damaged (files overlap inside it). "
+                        + "Nothing was extracted and the ZIP was not changed.");
+            }
+            prevEnd = e.dataStart + e.compressedSize;
+            String rel = cleanRelativePath(e.name);
+            if (rel == null) {
+                if (!e.directory) {
+                    throw new IOException("Unsafe file name inside ZIP: " + e.name);
+                }
+                continue;
+            }
+            if (!e.directory) {
+                if (!paths.add(rel)) {
+                    throw new IOException("This ZIP contains two files with the same name ("
+                            + rel + "). Opening it would lose one of them, so nothing "
+                            + "was extracted and the ZIP was not changed.");
+                }
+                filePaths.add(rel);
+            } else {
+                dirPaths.add(rel);
+            }
+        }
+        for (String rel : dirPaths) {
+            if (filePaths.contains(rel)) {
+                throw new IOException("ZIP file is damaged (a file and a folder "
+                        + "share the name " + rel + ").");
+            }
+        }
+        for (String rel : paths) {
+            int slash = rel.indexOf('/');
+            while (slash > 0) {
+                if (filePaths.contains(rel.substring(0, slash))) {
+                    throw new IOException("ZIP file is damaged (a file and a folder "
+                            + "share the name " + rel.substring(0, slash) + ").");
+                }
+                slash = rel.indexOf('/', slash + 1);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // Single entry
     // ------------------------------------------------------------------
@@ -349,6 +439,9 @@ public class SpaceExtractor {
             throw new IOException("Unsafe file name inside ZIP: " + e.name);
         }
 
+        if (e.method != METHOD_STORED && e.method != METHOD_DEFLATED) {
+            throw new IOException("Unsupported ZIP compression method " + e.method + " at " + e.name);
+        }
         CRC32 crc = new CRC32();
         long written = 0;
         long lastReport = 0;
@@ -399,6 +492,9 @@ public class SpaceExtractor {
                             throw new CrcMismatchException(e.name);
                         }
                         if (n > 0) {
+                            if (n > e.uncompressedSize - written) {
+                                throw new CrcMismatchException(e.name);
+                            }
                             out.write(outBuf, 0, n);
                             crc.update(outBuf, 0, n);
                             written += n;
@@ -408,14 +504,21 @@ public class SpaceExtractor {
                             }
                         } else if (inflater.needsDictionary()) {
                             throw new IOException("Unsupported ZIP compression settings at " + e.name);
+                        } else if (!inflater.needsInput() && !inflater.finished()) {
+                            throw new CrcMismatchException(e.name);
                         }
                     }
                 } finally {
                     inflater.end();
                 }
-            } else {
-                throw new IOException("Unsupported ZIP compression method " + e.method + " at " + e.name);
             }
+        } catch (CrcMismatchException bad) {
+            try { sink.delete(rel); } catch (IOException ignored) { }
+            throw bad;
+        } catch (IOException bad) {
+            // A half-written file must not look like a finished one.
+            try { sink.delete(rel); } catch (IOException ignored) { }
+            throw bad;
         }
 
         if (listener != null) {
