@@ -774,6 +774,10 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         buildAccentRow();
         findViewById(R.id.btnWhatsNew).setOnClickListener(v -> showWhatsNew());
         findViewById(R.id.btnCopyCrash).setOnClickListener(v -> copyCrashReport(true));
+        findViewById(R.id.btnReportProblem).setOnClickListener(v -> {
+            haptic(v);
+            FeedbackReport.show(this, "Hatch by CJVFX");
+        });
         refreshCrashStatus();
         switchKeep.setOnCheckedChangeListener((b, checked) -> refreshConfirmTexts());
 
@@ -1260,7 +1264,15 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "\u2022 Help can now be scrolled and closed " 
+        String body = "\u2022 Report a problem, right inside "
+                + "Hatch: Settings \u2192 About \u2192 Report "
+                + "a problem. Write what happened, attach a "
+                + "screenshot if you like, and your own email "
+                + "app opens with the details filled in \u2014 "
+                + "you review it and only you press Send. No "
+                + "account, no server; drafts save offline on "
+                + "your phone.\n\n"
+                + "\u2022 Help can now be scrolled and closed " 
                 + "properly \u2014 the Close button always stays on screen.\n\n"
                 + "\u2022 The Back button now goes back inside "
                 + "the app: folders, screens and tabs step back one "
@@ -1636,6 +1648,8 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (FeedbackReport.handleActivityResult(
+                this, requestCode, resultCode, data)) return;
         if (resultCode != RESULT_OK || data == null) {
             pendingAutoStart = false;
             return;

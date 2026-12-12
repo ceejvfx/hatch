@@ -115,6 +115,15 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <!-- Serves the optional screenshot attached to a
+             "Report a problem" report to the user's own
+             email/share app. Not exported; read grant per file. -->
+        <provider
+            android:name=".FeedbackProvider"
+            android:authorities="${applicationId}.feedbackprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
