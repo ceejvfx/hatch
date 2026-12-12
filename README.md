@@ -5,7 +5,17 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.10
+- Version: 0.11
+## What's new in 0.11
+
+- **Less scrolling.** Smaller hero, tighter cards and rows, long
+  file lists (confirm + result) folded behind Show files, and a
+  sticky main button above the tab bar whenever the real one is
+  below the fold.
+- **Help in one place.** All guide/help text now lives inside the
+  single Help button (Home and Settings); main screens keep only
+  tiny hints. First-run guide unchanged (once, dismissible).
+
 ## What's new in 0.10
 
 - **User-friendly pass.** A short plain-English "How Hatch works"
