@@ -2,10 +2,41 @@ package com.cjd.spaceextract;
 
 import java.util.Locale;
 
-/** Small helpers for showing numbers the way people expect them. */
+/** Small helpers for showing numbers the way people expect them,
+ *  plus the plain-English guide text and its show-once rule.
+ *  Pure Java, so the desktop proofs can test it. */
 public final class Friendly {
 
     private Friendly() {
+    }
+
+    /** The one main action, named the same everywhere it appears. */
+    public static final String CHOOSE_ZIP = "Choose a ZIP to open";
+
+    public static final String GUIDE_TITLE = "How Hatch works";
+
+    public static final String GUIDE_BODY =
+            "Hatch opens a ZIP file even when your phone is almost full.\n\n"
+            + "1. Choose a ZIP to open.\n"
+            + "2. Check what is inside and where the files will go.\n"
+            + "3. Tap Start and wait for it to finish.\n\n"
+            + "Why it saves space: a normal app needs room for the ZIP and "
+            + "all the files inside it at the same time. Hatch takes the "
+            + "files out one by one and shrinks the ZIP as each file is "
+            + "safely saved, so you mainly need room for the largest file "
+            + "inside.\n\n"
+            + "Please know: as it works, the ZIP shrinks and is gone when "
+            + "it finishes, but all the files inside are complete. If you "
+            + "still need the ZIP itself, make a copy first, or turn on "
+            + "\"Keep the original ZIP after extracting\" before you "
+            + "start.\n\n"
+            + "Hatch works offline. You can read this guide again any time "
+            + "in Settings, under Help.";
+
+    /** The first-run guide shows once, and never interrupts a job
+     *  or a file that was just shared/opened into Hatch. */
+    public static boolean shouldShowGuide(boolean seen, boolean busy) {
+        return !seen && !busy;
     }
 
     /** 1234567 -> "1.2 MB", 4600000000 -> "4.3 GB" */

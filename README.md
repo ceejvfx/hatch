@@ -5,7 +5,29 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.9
+- Version: 0.10
+## What's new in 0.10
+
+- **User-friendly pass.** A short plain-English "How Hatch works"
+  guide shows once on first run (dismissible, never interrupting a
+  job or a shared file) and can be re-opened any time from Home or
+  Settings → Help; it explains the low-storage shrink technique,
+  what happens to the original ZIP, and the Keep choice simply.
+- **Clearer Home:** "Open a file in 3 steps" above the main action,
+  and the main action is named the same everywhere — "Choose a ZIP
+  to open" — one tap from Home.
+- **Empty states with a next step:** no history, an empty folder,
+  no big ZIPs found and a search with no matches all offer
+  "Choose a ZIP to open" right there; an empty game list offers
+  saving to a normal folder instead.
+- **Help in Settings:** how Hatch saves space, what happens to the
+  original ZIP, supported files (ZIP including password ZIPs, 7z,
+  RAR store-method only, with the honest limits), what happens if a
+  file is damaged, and the offline note.
+- Extraction safety (preflight checks, per-file CRC, stop without
+  shrinking further on damage), share-to-Hatch, themes/dark mode
+  and the Quick Settings tile are unchanged.
+
 ## What's new in 0.9
 
 - **Password ZIPs open.** Both traditional ZipCrypto and WinZip AES
@@ -176,7 +198,7 @@ library), confined to the app's own cache folder.
 
 ## Finding a ZIP: two ways
 
-- **Choose a ZIP File** (Home tab) — the system file picker
+- **Choose a ZIP to open** (Home tab) — the system file picker
   (Android storage access framework). Works with no extra permission.
 - **My Files tab** — a built-in file browser. It asks
   for **All Files Access** first, with a plain explanation screen
@@ -281,7 +303,7 @@ library), confined to the app's own cache folder.
   group test (50,000 files grouped in 49 ms).
 - **Four tabs on a floating frosted-glass pill bar** — Home /
   My Files / History / Settings — so Home holds only the mascot, one
-  "Choose a ZIP File" button, Find Big ZIP Files, and the space-saved
+  "Choose a ZIP to open" button, Find Big ZIP Files, and the space-saved
   counter; the file browser lives in My Files, past jobs in History,
   and Appearance plus the battery card in Settings. While a job runs,
   a **floating job bar** sits above the tab bar on every tab showing

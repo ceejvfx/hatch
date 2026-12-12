@@ -202,13 +202,30 @@
                         android:orientation="vertical"
                         android:padding="20dp">
 
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Open a file in 3 steps"
+                            android:textColor="?attr/appInk"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="14dp"
+                            android:text="1. Choose a ZIP to open.\n2. Check what is inside and where the files will go.\n3. Tap Start. Hatch shrinks the ZIP as it works, so you do not need double the space."
+                            android:textColor="?attr/appInkSoft"
+                            android:textSize="14sp" />
+
                         <Button
                             android:id="@+id/btnPick"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:background="@drawable/btn_primary"
                             android:minHeight="64dp"
-                            android:text="Choose a ZIP File"
+                            android:text="Choose a ZIP to open"
                             android:textColor="?attr/appAccentInk"
                             android:textSize="20sp" />
 
@@ -219,7 +236,7 @@
                             android:layout_marginTop="10dp"
                             android:background="@drawable/btn_soft"
                             android:minHeight="52dp"
-                            android:text="Choose several files"
+                            android:text="Choose several files to open"
                             android:textColor="?attr/appInk"
                             android:textSize="16sp" />
 
@@ -264,6 +281,17 @@
                                 android:tint="?attr/appInkSoft" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <Button
+                        android:id="@+id/btnHowItWorks"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/btn_soft"
+                        android:minHeight="50dp"
+                        android:text="How Hatch works"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -529,7 +557,7 @@
                         android:layout_height="wrap_content"
                         android:background="@drawable/btn_soft"
                         android:minHeight="50dp"
-                        android:text="Choose a different file"
+                        android:text="Choose a different file to open"
                         android:textColor="?attr/appInk"
                         android:textSize="16sp" />
                 </LinearLayout>
@@ -762,7 +790,7 @@
                         android:layout_height="wrap_content"
                         android:background="@drawable/btn_soft"
                         android:minHeight="56dp"
-                        android:text="Open another ZIP"
+                        android:text="Choose another ZIP to open"
                         android:textColor="?attr/appInk"
                         android:textSize="17sp" />
                 </LinearLayout>
@@ -1058,7 +1086,7 @@
                         android:layout_height="wrap_content"
                         android:background="@drawable/btn_soft"
                         android:minHeight="52dp"
-                        android:text="Not now"
+                        android:text="Choose a ZIP to open"
                         android:textColor="?attr/appInk"
                         android:textSize="16sp" />
 
@@ -1066,7 +1094,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="You can still open ZIP files without this — use Choose a ZIP File on the Home tab."
+                        android:text="You can still open ZIP files without this. Choose a ZIP to open works with no extra permission."
                         android:textColor="?attr/appInkSoft"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -1573,6 +1601,116 @@
                         android:text="If the battery falls to 15% or lower and the phone is not charging, the job pauses by itself. Nothing is lost — tap Resume when you are ready."
                         android:textColor="?attr/appInkSoft"
                         android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Help -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/card_bg"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Help"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="How Hatch saves space"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="A normal app needs room for the ZIP and all the files inside it at the same time. Hatch takes the files out one by one and shrinks the ZIP as each file is safely saved, so you mainly need room for the largest file inside."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="What happens to the original ZIP?"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="As Hatch works, the ZIP shrinks and is gone when it finishes, but all the files inside are complete. If you still need the ZIP itself, make a copy first, or turn on &quot;Keep the original ZIP after extracting&quot; on the check screen before you start. Keeping the ZIP needs room for all the files inside. A ZIP shared read-only from another app is always kept, and the check screen says so."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Files Hatch can open"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="ZIP files, including password ZIPs (traditional and AES). You are asked for the password when you start, and it is never stored. 7z files open the normal way and are kept. RAR files also open the normal way and are kept, but only files stored without compression can be taken out yet. Password-protected 7z and RAR files cannot be opened yet, and very large ZIP64 or multi-part ZIPs get a clear message instead. If some files inside cannot be opened yet, Hatch tells you before you start."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="If a file is damaged"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Hatch checks every file as it comes out. If a file is damaged, Hatch stops at once and does not shrink the ZIP any further, so nothing else is lost. Files already saved stay saved."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Works offline"
+                        android:textColor="?attr/appInk"
+                        android:textSize="15sp" android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Works offline — online just makes it better. Opening files, password ZIPs, My Files, History and Settings need no internet. Being online only helps the optional update check."
+                        android:textColor="?attr/appInkSoft"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/btnHelpGuide"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/btn_soft"
+                        android:minHeight="50dp"
+                        android:text="How Hatch works"
+                        android:textColor="?attr/appInk"
+                        android:textSize="16sp" />
                 </LinearLayout>
 
                 <LinearLayout

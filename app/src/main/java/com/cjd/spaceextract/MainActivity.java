@@ -96,6 +96,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private static final String PREF_AUTO_UPDATE = "auto_update_check";
     private static final String PREF_WHATS_NEW_SEEN = "whats_new_seen_version";
     private static final String PREF_CRASH_SEEN = "crash_report_seen";
+    private static final String PREF_GUIDE_SEEN = "guide_seen";
     private static final String DEFAULT_FOLDER = "Hatch by CJVFX";
 
     // The four tabs of the floating tab bar.
@@ -559,7 +560,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             }
         });
         findViewById(R.id.btnAllowAccess).setOnClickListener(v -> requestFileAccess());
-        findViewById(R.id.btnNoAccess).setOnClickListener(v -> setTab(TAB_HOME));
+        findViewById(R.id.btnNoAccess).setOnClickListener(v -> {
+            setTab(TAB_HOME);
+            pickFile();
+        });
+        findViewById(R.id.btnHowItWorks).setOnClickListener(v -> showGuide());
+        findViewById(R.id.btnHelpGuide).setOnClickListener(v -> showGuide());
         btnBrowseBack.setOnClickListener(v -> {
             if (browseMode == BROWSE_PICK_FOLDER) {
                 browseGen++;
@@ -795,7 +801,9 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         refreshUi();
         handleIncomingIntent(getIntent());
         scrollContent.post(() -> {
-            if (!maybeShowCrashReport()) maybeShowWhatsNew();
+            if (!maybeShowCrashReport() && !maybeShowGuide()) {
+                maybeShowWhatsNew();
+            }
         });
     }
 
@@ -1160,6 +1168,63 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
     }
 
+    /** First run only: a short plain guide. Marked seen as soon as
+     *  it is shown, so it appears once even if dismissed with Back;
+     *  it can be re-opened any time from Home or Settings -> Help.
+     *  Never interrupts a running job or a just-shared file. */
+    private boolean maybeShowGuide() {
+        boolean busy = ExtractionState.get().status
+                        == ExtractionState.Status.RUNNING
+                || pickedUri != null || pickedFile != null
+                || queuePicks != null;
+        if (!Friendly.shouldShowGuide(
+                prefs().getBoolean(PREF_GUIDE_SEEN, false), busy)) {
+            return false;
+        }
+        prefs().edit().putBoolean(PREF_GUIDE_SEEN, true).apply();
+        showGuide();
+        return true;
+    }
+
+    private void showGuide() {
+        showCardDialog(Friendly.GUIDE_TITLE, Friendly.GUIDE_BODY,
+                Friendly.CHOOSE_ZIP, () -> {
+                    setTab(TAB_HOME);
+                    pickFile();
+                },
+                "Not now", null);
+    }
+
+    /** Empty-state button: the main action, one tap away. */
+    private Button emptyStateButton(String text, Runnable action) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setBackgroundResource(R.drawable.btn_primary);
+        btn.setTextColor(themeColor(R.attr.appAccentInk));
+        btn.setTextSize(16);
+        btn.setMinHeight(dp(52));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(v -> {
+            haptic(v);
+            action.run();
+        });
+        PressFx.attach(btn);
+        return btn;
+    }
+
+    private void chooseZipFromEmptyState() {
+        if (ExtractionState.get().status == ExtractionState.Status.RUNNING) {
+            setTab(TAB_HOME);
+            return;
+        }
+        setTab(TAB_HOME);
+        pickFile();
+    }
+
     private boolean maybeShowWhatsNew() {
         int seen = prefs().getInt(PREF_WHATS_NEW_SEEN, 0);
         if (seen >= versionCode()) return false;
@@ -1170,16 +1235,18 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "• Password ZIPs now open: traditional and AES-128/192/256. "
-                + "You are asked for the password when you start, and it is never stored.\n\n"
-                + "• Share or open a ZIP/7z/RAR from another app straight into Hatch, "
-                + "and a Quick Settings tile opens the picker in one tap.\n\n"
-                + "• Dark mode stays, now with accent colors, vibration feedback "
-                + "and smoother animations (all adjustable in Settings).\n\n"
-                + "• Works offline — online just makes it better. Everything works "
-                + "with no internet; being online only helps the optional update check.\n\n"
-                + "• If Hatch ever crashes, Settings can copy a crash report for you "
-                + "to send. Nothing is uploaded automatically.";
+        String body = "• Easier to use: a short \"How Hatch works\" guide "
+                + "the first time you open the app (re-open it any time from "
+                + "Home or Settings), plain 3 steps on Home, and a Help "
+                + "section in Settings.\n\n"
+                + "• Empty screens now offer the next step: no history or "
+                + "no files found shows \"" + Friendly.CHOOSE_ZIP + "\" "
+                + "right there.\n\n"
+                + "• The main button is named the same everywhere: \""
+                + Friendly.CHOOSE_ZIP + "\".\n\n"
+                + "• Works offline — online just makes it better. Opening "
+                + "files, password ZIPs, My Files, History and Settings "
+                + "need no internet.";
         showCardDialog("What's new in Hatch v" + versionName(), body,
                 "Nice", null, null, null);
     }
@@ -1935,8 +2002,10 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 listBrowse.addView(browseRow(e, friendlyPath(e.file.getParentFile())));
             }
             if (bigZipResults.isEmpty() && tvBrowseStatus.getVisibility() != View.VISIBLE) {
-                tvBrowseStatus.setText("No ZIP files were found.");
+                tvBrowseStatus.setText("No ZIP files were found on this phone.");
                 tvBrowseStatus.setVisibility(View.VISIBLE);
+                listBrowse.addView(emptyStateButton(Friendly.CHOOSE_ZIP,
+                        this::chooseZipFromEmptyState));
             }
             animateBrowseIfChanged(browseKey);
             return;
@@ -2006,8 +2075,19 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             listBrowse.addView(browseRow(f, null));
         }
         if (dirs.isEmpty() && files.isEmpty()) {
-            tvBrowseStatus.setText("This folder is empty.");
+            tvBrowseStatus.setText(browseMode == BROWSE_PICK_FOLDER
+                    ? "This folder is empty. You can still save files here "
+                            + "with \"Use this folder\"."
+                    : zipOnly
+                    ? "No archive files here. Turn off \"Archive files "
+                            + "only\" to see everything, or choose a ZIP "
+                            + "from anywhere on your phone."
+                    : "This folder is empty.");
             tvBrowseStatus.setVisibility(View.VISIBLE);
+            if (browseMode != BROWSE_PICK_FOLDER) {
+                listBrowse.addView(emptyStateButton(Friendly.CHOOSE_ZIP,
+                        this::chooseZipFromEmptyState));
+            }
         } else {
             tvBrowseStatus.setVisibility(View.GONE);
         }
@@ -2258,9 +2338,15 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                     listBrowse.addView(browseRow(e, friendlyPath(e.file.getParentFile())));
                 }
                 tvBrowseStatus.setText(entries.isEmpty()
-                        ? "Nothing found with that name."
+                        ? "Nothing found with that name. Try a shorter "
+                                + "name, or choose a ZIP from anywhere "
+                                + "on your phone."
                         : entries.size() + " found");
                 tvBrowseStatus.setVisibility(View.VISIBLE);
+                if (entries.isEmpty()) {
+                    listBrowse.addView(emptyStateButton(Friendly.CHOOSE_ZIP,
+                            this::chooseZipFromEmptyState));
+                }
             });
         }).start();
     }
@@ -2810,6 +2896,8 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             empty.setTextSize(14);
             empty.setPadding(0, dp(8), 0, dp(8));
             listGames.addView(empty);
+            listGames.addView(emptyStateButton(
+                    "Save to a normal folder instead", this::closeGameFlow));
         }
     }
 
@@ -3314,7 +3402,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             } else {
                 awaitingAccess = false;
                 setTab(TAB_HOME);
-                Toast.makeText(this, "No problem — you can still use Choose a ZIP File.",
+                Toast.makeText(this, "No problem — you can still use " + Friendly.CHOOSE_ZIP + ".",
                         Toast.LENGTH_LONG).show();
             }
         }
@@ -3729,11 +3817,14 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
         if (history.length() == 0) {
             TextView empty = new TextView(this);
-            empty.setText("No extractions yet. Finished jobs will show up here.");
+            empty.setText("No files opened yet. When you open a ZIP, "
+                    + "the job and the space it saved will show up here.");
             empty.setTextColor(themeColor(R.attr.appInkSoft));
             empty.setTextSize(14);
             empty.setPadding(0, dp(6), 0, dp(2));
             listHistory.addView(empty);
+            listHistory.addView(emptyStateButton(Friendly.CHOOSE_ZIP,
+                    this::chooseZipFromEmptyState));
             return;
         }
         SimpleDateFormat fmt = new SimpleDateFormat("MMM d, yyyy", Locale.US);

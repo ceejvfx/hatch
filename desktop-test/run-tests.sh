@@ -37,7 +37,8 @@ javac -encoding UTF-8 -d "$OUT" \
     desktop-test/TestMain.java desktop-test/GroupTestMain.java \
     desktop-test/RescueTestMain.java desktop-test/SimpleTestMain.java \
     desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java \
-    desktop-test/AuditTestMain.java desktop-test/PasswordTestMain.java
+    desktop-test/AuditTestMain.java desktop-test/PasswordTestMain.java \
+    desktop-test/FriendlyTestMain.java
 
 {
     echo "=== Hatch by CJVFX desktop proofs — $(date) ==="
@@ -110,5 +111,9 @@ javac -encoding UTF-8 -d "$OUT" \
     java -cp "$OUT" AuditTestMain
     echo
 
+    echo
+    echo "### 10. Friendly guide (show once, plain text)"
+    java -cp "$OUT" FriendlyTestMain
+    echo
     echo "ALL DESKTOP PROOFS PASSED"
 } 2>&1 | tee "$LOG"
