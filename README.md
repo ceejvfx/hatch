@@ -5,7 +5,16 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.11
+- Version: 0.12
+## What's new in 0.12
+
+- **Back goes back inside the app.** The phone Back button (and
+  the back gesture) now steps back through dialogs, search,
+  selection, folders, screens and tabs instead of leaving Hatch;
+  only the home screen exits, on a second press. Back never
+  stops a running job (it asks before leaving, and the job keeps
+  going) and never touches the picked ZIP.
+
 ## What's new in 0.11
 
 - **Less scrolling.** Smaller hero, tighter cards and rows, long

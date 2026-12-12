@@ -40,6 +40,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.animation.AnimationUtils;
@@ -308,6 +310,10 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     // Game destination flow (access screen + game list).
     private boolean gameFlowOpen = false;
     private boolean gameListOpen = false;
+    // Whether the game list was reached through the access
+    // choice screen, so Back returns there instead of closing
+    // the whole flow.
+    private boolean gameListFromAccess = false;
     private boolean pendingShizukuPick = false;
     private List<GameRow> gameRows;
     private String gameRowsSig;
@@ -349,6 +355,14 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private int browseMode = BROWSE_NORMAL;
     private File browseDir;
     private int browseGen = 0;        // cancels stale scans/searches
+    // The folder the folder-picker was opened at: Back walks up
+    // to it, then returns to the confirm screen.
+    private File browseEntryDir;
+    // Dialogs currently up, oldest first, so Back dismisses the
+    // top one instead of leaving the app.
+    private final List<Dialog> openDialogs = new ArrayList<>();
+    // Double-back-to-exit at the home root.
+    private long exitArmedAt = 0;
     private final List<BrowseEntry> bigZipResults = new ArrayList<>();
 
     // One browser row's data. Size and date are captured on the
@@ -398,6 +412,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         PressFx.setUserEnabled(prefs().getBoolean(PREF_ANIMATIONS, true));
         applyThemeFromPreference();
         setContentView(R.layout.activity_main);
+        registerPredictiveBack();
         easeOut = AnimationUtils.loadInterpolator(this,
                 android.R.interpolator.fast_out_slow_in);
 
@@ -548,6 +563,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 browseDir = destDirFile != null && destDirFile.exists()
                         ? destDirFile : defaultDestDirFor(queuePicks.get(0).name)
                                 .getParentFile();
+                browseEntryDir = browseDir;
                 setTab(TAB_FILES);
                 return;
             }
@@ -556,6 +572,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 browseMode = BROWSE_PICK_FOLDER;
                 browseDir = destDirFile != null && destDirFile.exists()
                         ? destDirFile : defaultDestDir().getParentFile();
+                browseEntryDir = browseDir;
                 setTab(TAB_FILES);
             } else {
                 launchTreePicker(false);
@@ -1243,7 +1260,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "\u2022 Less scrolling: the main screens fit "
+        String body = "\u2022 The Back button now goes back inside "
+                + "the app: folders, screens and tabs step back one "
+                + "at a time, and only the home screen exits (press "
+                + "Back twice). A running job is never stopped by "
+                + "Back.\n\n"
+                + "\u2022 Less scrolling: the main screens fit "
                 + "better, the main button stays within reach at the "
                 + "bottom, and long file lists stay folded until you "
                 + "tap Show files.\n\n"
@@ -1372,6 +1394,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             });
         }
         PressFx.attachToTree(root);
+        trackDialog(dialog);
         dialog.show();
         if (PressFx.animationsEnabled()) {
             card.setAlpha(0f);
@@ -1482,6 +1505,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         });
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         PressFx.attachToTree(root);
+        trackDialog(dialog);
         dialog.show();
         if (PressFx.animationsEnabled()) {
             card.setAlpha(0f);
@@ -2605,6 +2629,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private void onGameDestClicked() {
         if (ExtractionState.get().status == ExtractionState.Status.RUNNING) return;
         gameFlowOpen = true;
+        gameListFromAccess = false;
         String mode = PrivAccess.mode(this);
         if (PrivAccess.MODE_ROOT.equals(mode) || PrivAccess.MODE_SHIZUKU.equals(mode)
                 || "path".equals(mode)) {
@@ -2621,6 +2646,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private void closeGameFlow() {
         gameFlowOpen = false;
         gameListOpen = false;
+        gameListFromAccess = false;
         refreshUi();
     }
 
@@ -2628,6 +2654,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     private void openGameList() {
         gameFlowOpen = true;
         gameListOpen = true;
+        gameListFromAccess = true;
         loadGames(false);
         refreshUi();
     }
@@ -2683,6 +2710,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             PrivAccess.setMode(this, PrivAccess.MODE_ROOT);
             Toast.makeText(this, "Root is ready.", Toast.LENGTH_SHORT).show();
             gameListOpen = true;
+            gameListFromAccess = true;
             loadGames(false);
             refreshUi();
         } else {
@@ -2699,6 +2727,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 PrivAccess.setMode(this, PrivAccess.MODE_SHIZUKU);
                 Toast.makeText(this, "Shizuku is ready.", Toast.LENGTH_SHORT).show();
                 gameListOpen = true;
+                gameListFromAccess = true;
                 loadGames(false);
                 refreshUi();
                 break;
@@ -2735,6 +2764,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
         PrivAccess.setMode(this, "path");
         gameListOpen = true;
+        gameListFromAccess = true;
         loadGames(false);
         refreshUi();
     }
@@ -3591,6 +3621,196 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
     // ------------------------------------------------------------------
+    // Phone Back button: back inside the app first, exit last.
+    // The decision itself is BackNav's (desktop-tested); this
+    // snapshots the screen, then carries the decision out.
+    // ------------------------------------------------------------------
+
+    /** Android 13+ predictive back: the system gesture/button
+     *  calls this instead of onBackPressed when the manifest
+     *  opts in (enableOnBackInvokedCallback). Older phones use
+     *  onBackPressed below; both land in handleBack(). */
+    private void registerPredictiveBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        handleBack();
+    }
+
+    /** Remembers a dialog so Back dismisses it (the dialog's own
+     *  window normally takes Back first; this covers every
+     *  route, including predictive back). */
+    private void trackDialog(Dialog dialog) {
+        openDialogs.add(dialog);
+        dialog.setOnDismissListener(d -> openDialogs.remove(dialog));
+    }
+
+    private boolean searchTextActive(EditText field) {
+        return field != null
+                && !field.getText().toString().trim().isEmpty();
+    }
+
+    private void handleBack() {
+        ExtractionState state = ExtractionState.get();
+        boolean hasPick = pickedUri != null || pickedFile != null
+                || queuePicks != null;
+        BackNav.Snapshot s = new BackNav.Snapshot();
+        s.dialogOpen = !openDialogs.isEmpty();
+        s.tutorialOpen = sectionTutorialShizuku.getVisibility() == View.VISIBLE
+                || sectionTutorialRoot.getVisibility() == View.VISIBLE;
+        s.tab = currentTab;
+        s.browseVisible = sectionBrowse.getVisibility() == View.VISIBLE;
+        s.browseMode = browseMode;
+        File parent = browseDir != null ? browseDir.getParentFile() : null;
+        s.browseCanUp = parent != null && parent.getParentFile() != null
+                && (browseMode == BROWSE_PICK_FOLDER
+                        ? !browseDir.equals(browseEntryDir)
+                        : !isStorageRoot(browseDir));
+        s.selectMode = selectMode;
+        s.gameFlowOpen = gameFlowOpen;
+        s.gameListOpen = gameListOpen;
+        s.gameListFromAccess = gameListFromAccess;
+        s.hasPick = hasPick;
+        s.status = state.status == ExtractionState.Status.RUNNING
+                ? BackNav.STATUS_RUNNING
+                : state.status == ExtractionState.Status.DONE
+                        || state.status == ExtractionState.Status.FAILED
+                        ? BackNav.STATUS_RESULT : BackNav.STATUS_IDLE;
+        s.exitArmed = System.currentTimeMillis() - exitArmedAt < 2000;
+        // Search and expanded state belong to the top screen.
+        if (currentTab == TAB_FILES && s.browseVisible) {
+            s.searchActive = searchTextActive(etSearch);
+        } else if (currentTab == TAB_HOME && gameFlowOpen && gameListOpen) {
+            s.searchActive = searchTextActive(etGamesSearch);
+            s.expandedOpen = expandedGamePkg != null;
+        } else if (currentTab == TAB_HOME
+                && s.status == BackNav.STATUS_RESULT) {
+            s.searchActive = searchTextActive(etDoneSearch);
+            s.expandedOpen = doneGrouped.hasExpanded();
+            s.detailsOpen = tvDetails.getVisibility() == View.VISIBLE;
+        } else if (currentTab == TAB_HOME && hasPick) {
+            s.searchActive = searchTextActive(etInsideSearch);
+            s.expandedOpen = insideGrouped.hasExpanded();
+        }
+
+        int action = BackNav.decide(s);
+        if (action != BackNav.EXIT_TOAST && action != BackNav.EXIT) {
+            exitArmedAt = 0;
+        }
+        switch (action) {
+            case BackNav.DISMISS_DIALOG:
+                openDialogs.get(openDialogs.size() - 1).dismiss();
+                break;
+            case BackNav.HIDE_TUTORIAL:
+                hideTutorials();
+                break;
+            case BackNav.CLEAR_SEARCH:
+                if (currentTab == TAB_FILES) etSearch.setText("");
+                else if (gameFlowOpen && gameListOpen) {
+                    etGamesSearch.setText("");
+                } else if (s.status == BackNav.STATUS_RESULT) {
+                    etDoneSearch.setText("");
+                } else {
+                    etInsideSearch.setText("");
+                }
+                break;
+            case BackNav.CANCEL_SELECTION:
+                selectMode = false;
+                selectedPaths.clear();
+                btnSelectMode.setText("Select several files");
+                renderBrowser();
+                break;
+            case BackNav.COLLAPSE_EXPANDED:
+                if (gameFlowOpen && gameListOpen) {
+                    expandedGamePkg = null;
+                    renderGames();
+                } else if (s.status == BackNav.STATUS_RESULT) {
+                    doneGrouped.collapseAll();
+                    tvDetails.setVisibility(View.GONE);
+                    btnDetails.setText("See details");
+                } else {
+                    insideGrouped.collapseAll();
+                }
+                break;
+            case BackNav.BROWSE_EXIT_BIGGEST:
+                browseMode = BROWSE_NORMAL;
+                refreshUi();
+                break;
+            case BackNav.BROWSE_UP:
+                browseDir = parent;
+                etSearch.setText("");
+                tvBrowseStatus.setVisibility(View.GONE);
+                renderBrowser();
+                break;
+            case BackNav.BROWSE_TO_HOME:
+            case BackNav.TAB_TO_HOME:
+                browseGen++;
+                setTab(TAB_HOME);
+                break;
+            case BackNav.GAME_LIST_TO_ACCESS:
+                gameListOpen = false;
+                gameListFromAccess = false;
+                refreshAccessStatuses();
+                refreshUi();
+                break;
+            case BackNav.GAME_FLOW_CLOSE:
+                closeGameFlow();
+                break;
+            case BackNav.RUNNING_CONFIRM_LEAVE:
+                // Back never stops, pauses or shrinks anything:
+                // the job keeps running in its service either
+                // way; leaving only puts Hatch in the background.
+                showCardDialog("A job is still running",
+                        "Your files are still being opened. If you "
+                                + "leave, the job keeps going and "
+                                + "Hatch tells you when it is done. "
+                                + "Nothing is stopped or deleted.",
+                        "Leave Hatch", () -> moveTaskToBack(true),
+                        "Stay", null);
+                break;
+            case BackNav.RESULT_TO_PICK:
+                ExtractionState.get().backToIdle();
+                pickedUri = null;
+                pickedFile = null;
+                pickedEntries = null;
+                queuePicks = null;
+                etDoneSearch.setText("");
+                refreshUi();
+                break;
+            case BackNav.CONFIRM_CLEAR_PICK:
+                // Forget the pick only. The ZIP file itself is
+                // never opened, shrunk or deleted by Back.
+                parseToken++;
+                queueParseToken++;
+                pickedUri = null;
+                pickedFile = null;
+                pickedEntries = null;
+                pickedListing = null;
+                pickedProblem = null;
+                pickError = null;
+                queuePicks = null;
+                etInsideSearch.setText("");
+                refreshUi();
+                break;
+            case BackNav.EXIT_TOAST:
+                exitArmedAt = System.currentTimeMillis();
+                Toast.makeText(this, "Press Back again to exit Hatch",
+                        Toast.LENGTH_SHORT).show();
+                break;
+            case BackNav.EXIT:
+            default:
+                finish();
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Battery card
     // ------------------------------------------------------------------
 
@@ -4221,6 +4441,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         }
         dialog.setOnDismissListener(d -> {
             updatePopupOpen = false;
+            openDialogs.remove(dialog);
             if (updateDialog == dialog) updateDialog = null;
         });
         btnNow.setOnClickListener(v -> {
@@ -4236,6 +4457,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
         updateDialog = dialog;
         updatePopupOpen = true;
+        openDialogs.add(dialog);
         dialog.show();
         if (PressFx.animationsEnabled()) {
             card.setAlpha(0f);
@@ -4502,6 +4724,19 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             query = "";
             dirty = true;
             return true;
+        }
+
+        boolean hasExpanded() {
+            return !expanded.isEmpty() || !showAllFiles.isEmpty()
+                    || showAllFolders;
+        }
+
+        void collapseAll() {
+            expanded.clear();
+            showAllFiles.clear();
+            showAllFolders = false;
+            dirty = true;
+            render();
         }
 
         void setQuery(String q) {

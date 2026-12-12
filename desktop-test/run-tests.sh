@@ -33,11 +33,12 @@ javac -encoding UTF-8 -d "$OUT" \
     $SRC/RarArchive.java $SRC/Lzma.java $SRC/PrivProtocol.java $SRC/PrivServer.java \
     $SRC/PrivClient.java $SRC/PrivBackend.java $SRC/FileBackend.java \
     $SRC/RootBackend.java $SRC/RootHelperMain.java $SRC/PrivOutputSink.java \
-    $SRC/GameFolders.java $SRC/UpdatePopupPolicy.java \
+    $SRC/GameFolders.java $SRC/UpdatePopupPolicy.java $SRC/BackNav.java \
     desktop-test/TestMain.java desktop-test/GroupTestMain.java \
     desktop-test/RescueTestMain.java desktop-test/SimpleTestMain.java \
     desktop-test/PrivDestTestMain.java desktop-test/UpdateTestMain.java \
     desktop-test/AuditTestMain.java desktop-test/PasswordTestMain.java \
+    desktop-test/BackNavTestMain.java \
     desktop-test/FriendlyTestMain.java
 
 {
@@ -114,6 +115,9 @@ javac -encoding UTF-8 -d "$OUT" \
     echo
     echo "### 10. Friendly guide (show once, plain text)"
     java -cp "$OUT" FriendlyTestMain
+    echo
+    echo "### 11. Back button matrix"
+    java -cp "$OUT" com.cjd.spaceextract.BackNavTestMain
     echo
     echo "ALL DESKTOP PROOFS PASSED"
 } 2>&1 | tee "$LOG"
