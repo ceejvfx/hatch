@@ -1217,7 +1217,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                     setTab(TAB_HOME);
                     pickFile();
                 },
-                "Not now", null);
+                "Close", null);
     }
 
     /** Empty-state button: the main action, one tap away. */
@@ -1260,7 +1260,9 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "\u2022 The Back button now goes back inside "
+        String body = "\u2022 Help can now be scrolled and closed " 
+                + "properly \u2014 the Close button always stays on screen.\n\n"
+                + "\u2022 The Back button now goes back inside "
                 + "the app: folders, screens and tabs step back one "
                 + "at a time, and only the home screen exits (press "
                 + "Back twice). A running job is never stopped by "
@@ -1324,6 +1326,34 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         refreshCrashStatus();
     }
 
+
+    /** Scrollable dialog body capped at about half the screen, so a
+     *  long Help text can never push the buttons off-screen. */
+    private ScrollView dialogScroll(View content) {
+        final int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.52f);
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int capped = MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST);
+                super.onMeasure(widthSpec, capped);
+            }
+        };
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.addView(content);
+        return scroll;
+    }
+
+    /** Every card dialog: Back and tap-outside dismiss it, and the
+     *  card itself swallows taps so only outside taps close it. */
+    private void setupCardDialog(Dialog dialog, FrameLayout root, View card) {
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        root.setPadding(dp(28), dp(24), dp(28), dp(24));
+        root.setOnClickListener(v -> dialog.dismiss());
+        card.setClickable(true);
+    }
+
     /** Small iOS-style card dialog used by What's new / crash / password. */
     private Dialog showCardDialog(String title, String body,
                                   String primaryText, Runnable primaryAction,
@@ -1347,11 +1377,11 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bodyLp.topMargin = dp(8);
-        card.addView(tvBody, bodyLp);
+        card.addView(dialogScroll(tvBody), bodyLp);
         FrameLayout root = new FrameLayout(this);
-        root.setPadding(dp(28), 0, dp(28), 0);
         root.addView(card);
         final Dialog dialog = new Dialog(this);
+        setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
         Window window = dialog.getWindow();
@@ -1448,7 +1478,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bodyLp.topMargin = dp(8);
-        card.addView(body, bodyLp);
+        card.addView(dialogScroll(body), bodyLp);
         final EditText input = new EditText(this);
         input.setHint("Password");
         input.setInputType(InputType.TYPE_CLASS_TEXT
@@ -1460,9 +1490,9 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         inputLp.topMargin = dp(14);
         card.addView(input, inputLp);
         FrameLayout root = new FrameLayout(this);
-        root.setPadding(dp(28), 0, dp(28), 0);
         root.addView(card);
         final Dialog dialog = new Dialog(this);
+        setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
         Window window = dialog.getWindow();
@@ -4399,7 +4429,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         bodyLp.topMargin = dp(8);
-        card.addView(body, bodyLp);
+        card.addView(dialogScroll(body), bodyLp);
 
         Button btnNow = new Button(this);
         btnNow.setText("Update now");
@@ -4426,11 +4456,10 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         card.addView(btnLater, laterLp);
 
         FrameLayout root = new FrameLayout(this);
-        int side = dp(28);
-        root.setPadding(side, 0, side, 0);
         root.addView(card);
 
         final Dialog dialog = new Dialog(this);
+        setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
         Window window = dialog.getWindow();
