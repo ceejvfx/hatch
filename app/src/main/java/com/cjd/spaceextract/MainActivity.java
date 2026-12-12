@@ -25,6 +25,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
@@ -801,6 +803,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         refreshUi();
         handleIncomingIntent(getIntent());
         scrollContent.post(() -> {
+        setupLessScrolling(new int[]{R.id.btnStart, R.id.btnPick,
+                R.id.btnUseSelected, R.id.btnOpenFolder, R.id.btnAgain});
+        wireToggle(R.id.btnToggleInside, R.id.boxInside,
+                "Show files inside", "Hide files inside");
+        wireToggle(R.id.btnToggleDone, R.id.boxDone,
+                "Show files", "Hide files");
             if (!maybeShowCrashReport() && !maybeShowGuide()) {
                 maybeShowWhatsNew();
             }
@@ -1235,18 +1243,16 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "• Easier to use: a short \"How Hatch works\" guide "
-                + "the first time you open the app (re-open it any time from "
-                + "Home or Settings), plain 3 steps on Home, and a Help "
-                + "section in Settings.\n\n"
-                + "• Empty screens now offer the next step: no history or "
-                + "no files found shows \"" + Friendly.CHOOSE_ZIP + "\" "
-                + "right there.\n\n"
-                + "• The main button is named the same everywhere: \""
-                + Friendly.CHOOSE_ZIP + "\".\n\n"
-                + "• Works offline — online just makes it better. Opening "
-                + "files, password ZIPs, My Files, History and Settings "
-                + "need no internet.";
+        String body = "\u2022 Less scrolling: the main screens fit "
+                + "better, the main button stays within reach at the "
+                + "bottom, and long file lists stay folded until you "
+                + "tap Show files.\n\n"
+                + "\u2022 All the help now lives inside the Help "
+                + "button (Home and Settings) instead of spread over "
+                + "the main screens.\n\n"
+                + "\u2022 Works offline \u2014 online just makes it "
+                + "better. Opening files, password ZIPs, My Files, "
+                + "History and Settings need no internet.";
         showCardDialog("What's new in Hatch v" + versionName(), body,
                 "Nice", null, null, null);
     }
@@ -2905,7 +2911,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(0, dp(10), 0, dp(10));
+        box.setPadding(0, dp(7), 0, dp(7));
         ImageView icon = new ImageView(this);
         int iconSize = dp(42);
         icon.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
@@ -2989,7 +2995,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(54), dp(10), 0, dp(10));
+        row.setPadding(dp(54), dp(7), 0, dp(7));
         TextView tv = new TextView(this);
         tv.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -4698,7 +4704,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
             LinearLayout row = new LinearLayout(MainActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(9), 0, dp(9));
+            row.setPadding(0, dp(6), 0, dp(6));
             row.setClickable(true);
 
             ImageView chevron = new ImageView(MainActivity.this);
@@ -4802,6 +4808,80 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         private String formatCount(long n) {
             return String.format(Locale.US, "%,d", n);
         }
+    }
+
+
+    // Less scrolling (v0.11): a sticky copy of the main button
+    // appears above the tab bar whenever the real main button is
+    // below the fold, so the next step is always one tap away.
+    // It mirrors the real button's text/enabled state and simply
+    // presses it. Expandable sections keep long lists and
+    // secondary options folded until asked for.
+    private Button stickyPrimary;
+    private Button stickyTarget;
+    private final Handler stickyHandler =
+            new Handler(Looper.getMainLooper());
+    private final Runnable stickyTick = new Runnable() {
+        @Override public void run() {
+            refreshStickyPrimary();
+            stickyHandler.postDelayed(this, 350);
+        }
+    };
+
+    private void setupLessScrolling(int[] primaryIds) {
+        stickyPrimary = findViewById(R.id.btnStickyPrimary);
+        stickyPrimary.setOnClickListener(v -> {
+            if (stickyTarget != null && stickyTarget.isShown()) {
+                stickyTarget.performClick();
+            }
+        });
+        stickyPrimary.setTag(primaryIds);
+        stickyHandler.post(stickyTick);
+    }
+
+    private void refreshStickyPrimary() {
+        if (stickyPrimary == null) return;
+        View job = findViewById(R.id.jobBar);
+        if (job != null && job.getVisibility() == View.VISIBLE) {
+            stickyPrimary.setVisibility(View.GONE);
+            return;
+        }
+        int rootH = findViewById(android.R.id.content).getHeight();
+        if (rootH <= 0) return;
+        int fold = rootH - dp(176);
+        Button best = null;
+        int bestTop = Integer.MAX_VALUE;
+        int[] loc = new int[2];
+        for (int id : (int[]) stickyPrimary.getTag()) {
+            View v = findViewById(id);
+            if (!(v instanceof Button) || !v.isShown()) continue;
+            v.getLocationOnScreen(loc);
+            if (loc[1] >= fold && loc[1] < bestTop) {
+                best = (Button) v;
+                bestTop = loc[1];
+            }
+        }
+        if (best == null) {
+            stickyTarget = null;
+            stickyPrimary.setVisibility(View.GONE);
+            return;
+        }
+        stickyTarget = best;
+        stickyPrimary.setText(best.getText());
+        stickyPrimary.setEnabled(best.isEnabled());
+        stickyPrimary.setVisibility(View.VISIBLE);
+    }
+
+    private void wireToggle(int buttonId, int boxId,
+                            String showText, String hideText) {
+        Button btn = findViewById(buttonId);
+        View box = findViewById(boxId);
+        if (btn == null || box == null) return;
+        btn.setOnClickListener(v -> {
+            boolean show = box.getVisibility() != View.VISIBLE;
+            box.setVisibility(show ? View.VISIBLE : View.GONE);
+            btn.setText(show ? hideText : showText);
+        });
     }
 
     private int dp(int value) {
