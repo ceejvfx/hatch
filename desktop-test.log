@@ -1,0 +1,347 @@
+=== Hatch by CJVFX desktop proofs — Sun Dec 13 14:11:13 UTC 2026 ===
+
+(py7zr not installed - using the fixtures already in desktop-test/fixtures)
+### 1. Shrink engine (original proofs)
+--- mode: shrink
+Mode         : shrink
+Archive copy : /home/hatch/workspace/spaceextract/desktop-test/run/shrink/work.zip
+Start size   : 2453193 bytes
+Free space before: 128550035456 bytes
+--------------------------------------------------
+[1/7] Extracting readme_small.txt
+      verified OK -> archive now 2451817 bytes (freed so far: 1376)
+[2/7] Extracting big_file.bin
+      verified OK -> archive now 941265 bytes (freed so far: 1511928)
+[3/7] Extracting empty.txt
+      verified OK -> archive now 941224 bytes (freed so far: 1511969)
+[4/7] Extracting data/medium.bin
+      verified OK -> archive now 700214 bytes (freed so far: 1752979)
+[5/7] Extracting data/stored_blob.bin
+      verified OK -> archive now 164 bytes (freed so far: 2453029)
+[6/7] Extracting notes.txt
+      verified OK -> archive now 35 bytes (freed so far: 2453158)
+[7/7] Extracting data/
+      verified OK -> archive now 0 bytes (freed so far: 2453193)
+--------------------------------------------------
+Success          : true
+Files processed  : 7 of 7
+   OK       readme_small.txt (900 bytes)
+   OK       big_file.bin (3000000 bytes)
+   OK       empty.txt (0 bytes)
+   OK       data/medium.bin (500000 bytes)
+   OK       data/stored_blob.bin (700000 bytes)
+   OK       notes.txt (2500 bytes)
+   OK       data/ (0 bytes)
+Total freed      : 2453193 bytes
+Archive end size : 0 bytes
+Free space after : 128550035456 bytes
+TEST RESULT: PASS
+
+--- mode: keep
+Mode         : keep
+Archive copy : /home/hatch/workspace/spaceextract/desktop-test/run/keep/work.zip
+Start size   : 2453193 bytes
+Free space before: 128550035456 bytes
+--------------------------------------------------
+[1/7] Extracting readme_small.txt
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[2/7] Extracting big_file.bin
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[3/7] Extracting empty.txt
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[4/7] Extracting data/medium.bin
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[5/7] Extracting data/stored_blob.bin
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[6/7] Extracting notes.txt
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+[7/7] Extracting data/
+      verified OK -> archive now 2453193 bytes (freed so far: 0)
+--------------------------------------------------
+Success          : true
+Files processed  : 7 of 7
+   OK       readme_small.txt (900 bytes)
+   OK       big_file.bin (3000000 bytes)
+   OK       empty.txt (0 bytes)
+   OK       data/medium.bin (500000 bytes)
+   OK       data/stored_blob.bin (700000 bytes)
+   OK       notes.txt (2500 bytes)
+   OK       data/ (0 bytes)
+Total freed      : 0 bytes
+Archive end size : 2453193 bytes
+Free space after : 128550035456 bytes
+TEST RESULT: PASS
+
+--- mode: corrupt
+Mode         : corrupt
+Archive copy : /home/hatch/workspace/spaceextract/desktop-test/run/corrupt/work.zip
+Start size   : 2453193 bytes
+Free space before: 128550035456 bytes
+Damaged file position: 164, expected archive size after safe stop: 700214
+--------------------------------------------------
+[1/7] Extracting readme_small.txt
+      verified OK -> archive now 2451817 bytes (freed so far: 1376)
+[2/7] Extracting big_file.bin
+      verified OK -> archive now 941265 bytes (freed so far: 1511928)
+[3/7] Extracting empty.txt
+      verified OK -> archive now 941224 bytes (freed so far: 1511969)
+[4/7] Extracting data/medium.bin
+      verified OK -> archive now 700214 bytes (freed so far: 1752979)
+[5/7] Extracting data/stored_blob.bin
+      FAILED: data/stored_blob.bin
+--------------------------------------------------
+Success          : false
+Error            : A file inside the ZIP is damaged (data/stored_blob.bin). Stopped to keep the rest of the ZIP safe.
+Files processed  : 5 of 7
+   OK       readme_small.txt (900 bytes)
+   OK       big_file.bin (3000000 bytes)
+   OK       empty.txt (0 bytes)
+   OK       data/medium.bin (500000 bytes)
+   DAMAGED  data/stored_blob.bin (0 bytes)
+Total freed      : 1752979 bytes
+Archive end size : 700214 bytes
+Free space after : 128550035456 bytes
+TEST RESULT: PASS
+
+### 2. Grouped list
+  PASS  file count = 883
+  PASS  total size matches
+  PASS  biggest file is the 900 MB one
+  PASS  folder count = 222 (220 cars + SOUND + top level)
+  PASS  biggest folder first (SOUND)
+  PASS  folders sorted by size, biggest first
+  PASS  top-level group is last and named Files
+  PASS  CAR0 has its 4 files with folder prefix split off
+  PASS  search 'textures' finds one per car (220)
+  PASS  search is case-insensitive
+  PASS  search can match a folder name
+  PASS  search with no match is empty
+  PASS  stress: 50,000 files counted
+  PASS  stress: 3,001 folders
+  PASS  stress: the 20,000-file folder is one group
+  PASS  stress: search finds the one matching file
+  build 50,000 entries: 24 ms; search: 62 ms
+ALL GROUP CHECKS PASSED
+
+### 3. Rescue mode
+  OK   normal extraction stops on the damaged file
+  OK   the damaged file is the one reported (data/stored_blob.bin)
+  OK   files before it (in reverse order) were extracted
+  OK   3 entries remain incl. the folder (got 3)
+  OK   rescue pass completes
+  OK   the copy was not shrunk or changed (still 700214 bytes)
+  OK   the good file was saved by rescue
+  OK   the damaged file was reported as too damaged
+  OK   rescued file has its full size (CRC verified by the engine)
+
+RESCUE TEST RESULT: PASS
+
+### 4. 7z / RAR support
+### 7z stored (Copy), plain header, hand-built
+  OK   stored 7z lists (null)
+  OK   5 entries listed incl. the folder (got 5)
+  OK   folder entry listed as a folder
+  OK   empty file listed
+  OK   every stored entry is supported
+  OK   stored 7z extraction succeeds
+  OK   7z file identical: empty.txt
+  OK   7z file identical: notes/readme.md
+  OK   7z file identical: hello.txt
+  OK   7z file identical: data/blob.bin
+### 7z from py7zr (Copy, encoded header)
+  OK   Copy: lists through its encoded header (null)
+  OK   Copy: every file supported
+  OK   Copy: extraction succeeds, no CRC failure (null)
+  OK   Copy: file identical: empty.txt
+  OK   Copy: file identical: big/random.bin
+  OK   Copy: file identical: notes/readme.md
+  OK   Copy: file identical: hello.txt
+  OK   Copy: file identical: data/blob.bin
+  OK   Copy: file identical: big/pattern.txt
+### 7z from py7zr (LZMA2, encoded header)
+  OK   LZMA2: lists through its encoded header (null)
+  OK   LZMA2: every file supported
+  OK   LZMA2: extraction succeeds, no CRC failure (null)
+  OK   LZMA2: file identical: empty.txt
+  OK   LZMA2: file identical: big/random.bin
+  OK   LZMA2: file identical: notes/readme.md
+  OK   LZMA2: file identical: hello.txt
+  OK   LZMA2: file identical: data/blob.bin
+  OK   LZMA2: file identical: big/pattern.txt
+### 7z from py7zr (LZMA1, encoded header)
+  OK   LZMA1: lists through its encoded header (null)
+  OK   LZMA1: every file supported
+  OK   LZMA1: extraction succeeds, no CRC failure (null)
+  OK   LZMA1: file identical: empty.txt
+  OK   LZMA1: file identical: big/random.bin
+  OK   LZMA1: file identical: notes/readme.md
+  OK   LZMA1: file identical: hello.txt
+  OK   LZMA1: file identical: data/blob.bin
+  OK   LZMA1: file identical: big/pattern.txt
+### 7z LZMA2 resume pass (skip done files in the folder)
+  OK   resume pass succeeds (null)
+  OK   resume pass file identical: notes/readme.md
+  OK   resume pass file identical: big/pattern.txt
+  OK   resume pass file identical: big/random.bin
+  OK   resume pass did not rewrite done files
+### 7z from py7zr (default filters: LZMA2 + BCJ chain)
+  OK   BCJ chain lists (null)
+  OK   no BCJ-chain entry claims support
+  OK   reasons name the BCJ link of the chain
+  OK   BCJ chain pass completes (all skipped)
+  OK   nothing was written
+### 7z LZMA2 folder, plain header, hand-built
+  OK   LZMA2 7z lists (null)
+  OK   3 entries listed (got 3)
+  OK   every LZMA2 entry is supported
+  OK   LZMA2 extraction succeeds, no CRC failure (null)
+  OK   LZMA2 file identical: data/blob.bin
+  OK   LZMA2 file identical: hello.txt
+  OK   LZMA2 file identical: notes/readme.md
+### 7z non-solid (one folder per file), hand-built
+  OK   LZMA1 non-solid lists (null)
+  OK   LZMA1 non-solid extraction succeeds (null)
+  OK   LZMA1 non-solid file identical: hello.txt
+  OK   LZMA1 non-solid file identical: notes/readme.md
+  OK   LZMA2 non-solid lists (null)
+  OK   LZMA2 non-solid extraction succeeds (null)
+  OK   LZMA2 non-solid file identical: hello.txt
+  OK   LZMA2 non-solid file identical: data/blob.bin
+### RAR 4 (hand-built)
+  OK   RAR4 lists (null)
+  OK   RAR4 stored file supported
+  OK   RAR4 method 0x33 entry not supported, reason names it
+  OK   RAR4 folder entry listed
+  OK   RAR4 stored file identical
+### RAR 5 (hand-built)
+  OK   RAR5 lists (null)
+  OK   RAR5 stored file supported
+  OK   RAR5 compressed entry not supported
+  OK   RAR5 stored file identical
+
+SIMPLE TEST RESULT: PASS
+
+### 5. Privileged (game folder) destination
+### Root detection (fake su)
+  OK   detectRoot sees uid=0
+### Game discovery through the backend
+  OK   gather finds the game with both folders
+  OK   folderSize works through the backend
+### Shrink-extract INTO the game folder
+  OK   plain reference extraction succeeds
+  OK   privileged extraction succeeds
+  OK   source archive still shrank to zero (got 0)
+  OK   every file in the game folder is SHA-256 identical
+### CRC stop-rule through the privileged sink
+  OK   damaged ZIP stops through the backend too
+  OK   archive truncated only up to the damaged file (700214 of 2453193 bytes left)
+  OK   files before the damaged one are in the game folder
+  OK   the damaged file itself was not left behind
+
+PRIV DEST TEST RESULT: PASS
+
+### 6. Queue (engine level)
+  OK   queue item 1 (queue_a.zip) success=true as expected
+  OK   first archive's files landed
+  OK   queue item 2 (test_corrupt.zip) success=false as expected
+  OK   queue item 3 (queue_b.zip) success=true as expected
+  OK   third archive still extracted after the failure
+QUEUE TEST RESULT: PASS
+
+### 7. Update popup decision
+PASS new version, never shown, no job -> popup
+PASS same version already shown -> no second popup
+PASS new version while a job runs -> held back
+PASS nothing pending -> no popup
+PASS nothing pending while a job runs -> no popup
+PASS a still newer version pops again
+PASS already shown and a job runs -> no popup
+UPDATE TEST RESULT: PASS
+
+### 8. Password ZIPs (ZipCrypto + AES)
+ok - zipcrypto.zip seen as encrypted
+ok - zipcrypto.zip wrong password rejected
+ok - zipcrypto.zip right password accepted
+ok - zipcrypto.zip wrong-password extraction refused
+ok - zipcrypto.zip untouched after wrong password
+ok - zipcrypto.zip extracted
+ok - zipcrypto.zip shrunk to zero
+ok - zipcrypto.zip hello.txt contents
+ok - zipcrypto.zip data.bin contents
+ok - aes256.zip seen as encrypted
+ok - aes256.zip wrong password rejected
+ok - aes256.zip right password accepted
+ok - aes256.zip wrong-password extraction refused
+ok - aes256.zip untouched after wrong password
+ok - aes256.zip extracted
+ok - aes256.zip shrunk to zero
+ok - aes256.zip hello.txt contents
+ok - aes256.zip data.bin contents
+ok - aes128_stored.zip seen as encrypted
+ok - aes128_stored.zip wrong password rejected
+ok - aes128_stored.zip right password accepted
+ok - aes128_stored.zip wrong-password extraction refused
+ok - aes128_stored.zip untouched after wrong password
+ok - aes128_stored.zip extracted
+ok - aes128_stored.zip shrunk to zero
+ok - aes128_stored.zip hello.txt contents
+ok - aes128_stored.zip data.bin contents
+PASSWORD PROOFS PASSED
+
+### 9. Audit regressions (preflight + path cleaning)
+  OK   overlapping entries refused, ZIP untouched
+  OK   duplicate names refused, ZIP untouched
+  OK   unsupported method refused before truncation
+  OK   file/folder name clash refused
+  OK   entry past end of file refused
+  OK   traversal name extracted inside destination
+AUDIT TEST RESULT: PASS
+
+
+### 10. Friendly guide (show once, plain text)
+ok - guide shows on first run
+ok - guide does not show again once seen
+ok - guide never interrupts a job or shared file
+ok - seen + busy still does not show
+ok - main action label is the consistent one
+ok - guide names the low-space case
+ok - guide explains shrinking
+ok - guide explains space needed
+ok - guide says ZIP is gone at end
+ok - guide names the Keep choice
+ok - guide says it works offline
+ok - guide says where to re-open it
+ok - guide text has no emojis or symbols
+ok - formatBytes unchanged
+ok - shortName unchanged
+FriendlyTestMain: all checks passed
+
+### 11. Back button matrix
+ok - dialog over running job dismisses
+ok - tutorial hides before tab change
+ok - files search cancels first
+ok - selection cancels next
+ok - biggest list returns to browser
+ok - folder goes up
+ok - browser root goes home
+ok - permission screen goes home
+ok - history tab goes home
+ok - settings tab goes home
+ok - game access closes to confirm
+ok - game list returns to access choice
+ok - game list opened directly closes to confirm
+ok - game search cancels first
+ok - expanded game collapses
+ok - running job asks before leaving
+ok - result search cancels first
+ok - result details collapse
+ok - result folders collapse
+ok - result returns to pick screen
+ok - inside search cancels first
+ok - inside folders collapse
+ok - confirm returns to pick screen
+ok - root first back only warns
+ok - root second back exits
+BackNav: 25 checks passed
+
+ALL DESKTOP PROOFS PASSED

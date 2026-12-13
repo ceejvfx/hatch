@@ -44,6 +44,7 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
@@ -1264,28 +1265,18 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
 
     private void showWhatsNew() {
         prefs().edit().putInt(PREF_WHATS_NEW_SEEN, versionCode()).apply();
-        String body = "\u2022 Report a problem, right inside "
-                + "Hatch: Settings \u2192 About \u2192 Report "
-                + "a problem. Write what happened, attach a "
-                + "screenshot if you like, and your own email "
-                + "app opens with the details filled in \u2014 "
-                + "you review it and only you press Send. No "
-                + "account, no server; drafts save offline on "
-                + "your phone.\n\n"
-                + "\u2022 Help can now be scrolled and closed " 
-                + "properly \u2014 the Close button always stays on screen.\n\n"
-                + "\u2022 The Back button now goes back inside "
-                + "the app: folders, screens and tabs step back one "
-                + "at a time, and only the home screen exits (press "
-                + "Back twice). A running job is never stopped by "
-                + "Back.\n\n"
-                + "\u2022 Less scrolling: the main screens fit "
-                + "better, the main button stays within reach at the "
-                + "bottom, and long file lists stay folded until you "
-                + "tap Show files.\n\n"
-                + "\u2022 All the help now lives inside the Help "
-                + "button (Home and Settings) instead of spread over "
-                + "the main screens.\n\n"
+        String body = "\u2022 Every popup is a modern card now "
+                + "\u2014 rounded, easy to read, with big stacked "
+                + "buttons. The Report a problem form got the "
+                + "same card: same fields, same screenshot "
+                + "attach, nothing else changed.\n\n"
+                + "\u2022 Cards sit in the middle of the screen, "
+                + "long text scrolls inside the card, and the "
+                + "buttons always stay on screen.\n\n"
+                + "\u2022 Back or tapping outside a card closes "
+                + "only the card. A running job is never stopped "
+                + "by closing a popup \u2014 it keeps going and "
+                + "Hatch tells you when it is done.\n\n"
                 + "\u2022 Works offline \u2014 online just makes it "
                 + "better. Opening files, password ZIPs, My Files, "
                 + "History and Settings need no internet.";
@@ -1339,10 +1330,10 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
     }
 
 
-    /** Scrollable dialog body capped at about half the screen, so a
+    /** Scrollable dialog body capped at about 55% of the screen, so a
      *  long Help text can never push the buttons off-screen. */
     private ScrollView dialogScroll(View content) {
-        final int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.52f);
+        final int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
         ScrollView scroll = new ScrollView(this) {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
@@ -1356,14 +1347,41 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         return scroll;
     }
 
-    /** Every card dialog: Back and tap-outside dismiss it, and the
-     *  card itself swallows taps so only outside taps close it. */
+    /** Every card dialog: centered card, width capped at
+     *  min(420dp, 90% of the screen), 0.5 dim behind it. Back
+     *  and tap-outside dismiss it, and the card itself swallows
+     *  taps so only outside taps close it. Dismissing a dialog
+     *  never cancels running work: the extraction service owns
+     *  the job, dialogs only ever close themselves. */
     private void setupCardDialog(Dialog dialog, FrameLayout root, View card) {
         dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
-        root.setPadding(dp(28), dp(24), dp(28), dp(24));
+        int width = Math.min(dp(420),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.9f));
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.gravity = Gravity.CENTER;
+        card.setLayoutParams(cardLp);
+        root.setPadding(dp(12), dp(12), dp(12), dp(12));
         root.setOnClickListener(v -> dialog.dismiss());
         card.setClickable(true);
+    }
+
+    /** Transparent full-screen window with the standard 0.5
+     *  dim, so the centered card floats over the app and the
+     *  keyboard resizes around it instead of covering it. */
+    private void setupCardWindow(Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setGravity(Gravity.CENTER);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.5f);
+            window.setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
 
     /** Small iOS-style card dialog used by What's new / crash / password. */
@@ -1374,12 +1392,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.card_bg);
         card.setElevation(dp(8));
-        int pad = dp(24);
+        int pad = dp(22);
         card.setPadding(pad, pad, pad, pad);
         TextView tvTitle = new TextView(this);
         tvTitle.setText(title);
         tvTitle.setTextColor(themeColor(R.attr.appInk));
-        tvTitle.setTextSize(20);
+        tvTitle.setTextSize(19);
         tvTitle.setTypeface(Typeface.create(tvTitle.getTypeface(), Typeface.BOLD));
         card.addView(tvTitle);
         TextView tvBody = new TextView(this);
@@ -1396,12 +1414,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        setupCardWindow(dialog);
         if (primaryText != null) {
             Button btn = new Button(this);
             btn.setText(primaryText);
@@ -1472,12 +1485,12 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.card_bg);
         card.setElevation(dp(8));
-        int pad = dp(24);
+        int pad = dp(22);
         card.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
         title.setText("This ZIP needs a password");
         title.setTextColor(themeColor(R.attr.appInk));
-        title.setTextSize(20);
+        title.setTextSize(19);
         title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
         card.addView(title);
         TextView body = new TextView(this);
@@ -1507,12 +1520,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        setupCardWindow(dialog);
         Button btnOpen = new Button(this);
         btnOpen.setText("Open");
         btnOpen.setBackgroundResource(R.drawable.btn_primary);
@@ -3691,8 +3699,17 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
      *  window normally takes Back first; this covers every
      *  route, including predictive back). */
     private void trackDialog(Dialog dialog) {
+        trackDialog(dialog, null);
+    }
+
+    /** Same tracking, with the dialog's own cleanup chained
+     *  into the dismiss listener instead of replaced by it. */
+    void trackDialog(Dialog dialog, Runnable onDismiss) {
         openDialogs.add(dialog);
-        dialog.setOnDismissListener(d -> openDialogs.remove(dialog));
+        dialog.setOnDismissListener(d -> {
+            openDialogs.remove(dialog);
+            if (onDismiss != null) onDismiss.run();
+        });
     }
 
     private boolean searchTextActive(EditText field) {
@@ -4421,7 +4438,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.card_bg);
         card.setElevation(dp(8));
-        int pad = dp(24);
+        int pad = dp(22);
         card.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
@@ -4429,7 +4446,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
                 ? "" : " v" + info.versionName;
         title.setText("Update found — Hatch by CJVFX" + name);
         title.setTextColor(themeColor(R.attr.appInk));
-        title.setTextSize(20);
+        title.setTextSize(19);
         title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
         card.addView(title);
 
@@ -4476,12 +4493,7 @@ public class MainActivity extends Activity implements ExtractionState.Listener {
         setupCardDialog(dialog, root, card);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(root);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        setupCardWindow(dialog);
         dialog.setOnDismissListener(d -> {
             updatePopupOpen = false;
             openDialogs.remove(dialog);

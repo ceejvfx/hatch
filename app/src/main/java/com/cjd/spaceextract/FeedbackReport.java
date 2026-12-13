@@ -1,12 +1,15 @@
 package com.cjd.spaceextract;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -20,7 +23,11 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -88,11 +95,21 @@ public final class FeedbackReport {
         String draft = prefs.getString(KEY_DRAFT, "");
         String startText = !queued.isEmpty() ? queued : draft;
 
-        ScrollView scroll = new ScrollView(activity);
+        final int maxScrollH = (int) (activity.getResources()
+                .getDisplayMetrics().heightPixels * 0.55f);
+        ScrollView scroll = new ScrollView(activity) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int capped = MeasureSpec.makeMeasureSpec(
+                        maxScrollH, MeasureSpec.AT_MOST);
+                super.onMeasure(widthSpec, capped);
+            }
+        };
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(true);
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 22);
-        box.setPadding(pad, dp(activity, 8), pad, dp(activity, 8));
+        box.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
         scroll.addView(box);
 
         box.addView(label(activity,
@@ -151,15 +168,11 @@ public final class FeedbackReport {
 
         LinearLayout attachRow = new LinearLayout(activity);
         attachRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button attach = new Button(activity);
-        attach.setText("Attach screenshot");
-        attach.setAllCaps(false);
+        Button attach = pill(activity, "Attach screenshot", false, false);
         attach.setOnClickListener(v -> pickScreenshot(activity));
         attachRow.addView(attach, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        removeButton = new Button(activity);
-        removeButton.setText("Remove");
-        removeButton.setAllCaps(false);
+        removeButton = pill(activity, "Remove", false, true);
         removeButton.setOnClickListener(v -> {
             removeScreenshot(activity);
             updateAttachUi(activity);
@@ -187,21 +200,11 @@ public final class FeedbackReport {
         info.setTextIsSelectable(true);
         box.addView(info);
 
-        Button email = new Button(activity);
-        email.setText("Email report");
-        email.setAllCaps(false);
-        email.setOnClickListener(v -> send(activity, true));
-        box.addView(email, fullWidth(activity, 16));
-
-        Button share = new Button(activity);
-        share.setText("Share instead");
-        share.setAllCaps(false);
+        Button share = pill(activity, "Share instead", false, false);
         share.setOnClickListener(v -> send(activity, false));
-        box.addView(share, fullWidth(activity, 8));
+        box.addView(share, fullWidth(activity, 16));
 
-        Button save = new Button(activity);
-        save.setText("Save draft on this phone");
-        save.setAllCaps(false);
+        Button save = pill(activity, "Save draft on this phone", false, false);
         save.setOnClickListener(v -> {
             String text = currentText();
             prefs(activity).edit().putString(KEY_DRAFT, text).apply();
@@ -212,24 +215,100 @@ public final class FeedbackReport {
         });
         box.addView(save, fullWidth(activity, 8));
 
-        Button clear = new Button(activity);
-        clear.setText("Clear saved report");
-        clear.setAllCaps(false);
+        Button clear = pill(activity, "Clear saved report", false, true);
         clear.setOnClickListener(v -> clearSaved(activity));
         box.addView(clear, fullWidth(activity, 8));
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(title)
-                .setView(scroll)
-                .setNegativeButton("Close", null)
-                .create();
+        // Modern card dialog, same family standard as the rest
+        // of Hatch: 24dp rounded card, capped scroll with the
+        // main actions pinned below, stacked pill buttons.
+        // Email report / Share / Save / Clear keep the card
+        // open (exactly as before); only Close, Back or a tap
+        // outside dismisses it, and dismissing never cancels
+        // anything — the draft is already saved as typed.
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundResource(R.drawable.card_bg);
+        card.setElevation(dp(activity, 8));
+        int cardPad = dp(activity, 22);
+        card.setPadding(cardPad, cardPad, cardPad, cardPad);
+
+        TextView tvTitle = new TextView(activity);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(themeColor(activity, R.attr.appInk));
+        tvTitle.setTextSize(19);
+        tvTitle.setTypeface(Typeface.create(
+                tvTitle.getTypeface(), Typeface.BOLD));
+        card.addView(tvTitle);
+
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        scrollLp.topMargin = dp(activity, 8);
+        card.addView(scroll, scrollLp);
+
+        Button email = pill(activity, "Email report", true, false);
+        email.setOnClickListener(v -> send(activity, true));
+        card.addView(email, fullWidth(activity, 14));
+
+        FrameLayout root = new FrameLayout(activity);
+        root.addView(card);
+
+        final Dialog dialog = new Dialog(activity);
+        dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnDismissListener(d -> {
+        int cardWidth = Math.min(dp(activity, 420),
+                (int) (activity.getResources().getDisplayMetrics()
+                        .widthPixels * 0.9f));
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
+                cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.gravity = Gravity.CENTER;
+        card.setLayoutParams(cardLp);
+        root.setPadding(dp(activity, 12), dp(activity, 12),
+                dp(activity, 12), dp(activity, 12));
+        root.setOnClickListener(v -> dialog.dismiss());
+        card.setClickable(true);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(
+                    new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setGravity(Gravity.CENTER);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.5f);
+            window.setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+
+        Button close = pill(activity, "Close", false, false);
+        close.setOnClickListener(v -> dialog.dismiss());
+        card.addView(close, fullWidth(activity, 10));
+
+        Runnable cleanup = () -> {
             messageField = null;
             attachStatus = null;
             removeButton = null;
-        });
+        };
+        if (activity instanceof MainActivity) {
+            ((MainActivity) activity).trackDialog(dialog, cleanup);
+        } else {
+            dialog.setOnDismissListener(d -> cleanup.run());
+        }
+        PressFx.attachToTree(root);
         dialog.show();
+        if (PressFx.animationsEnabled()) {
+            card.setAlpha(0f);
+            card.setScaleX(0.94f);
+            card.setScaleY(0.94f);
+            card.setTranslationY(dp(activity, 12));
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .translationY(0f).setDuration(220)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
     }
 
     /** Call from the host activity's onActivityResult. True when
@@ -509,6 +588,30 @@ public final class FeedbackReport {
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Stacked pill button, family standard: primary is the
+     *  accent pill; soft is the quiet pill; destructive is the
+     *  soft pill with error-red text. */
+    private static Button pill(Context ctx, String text,
+                               boolean primary, boolean destructive) {
+        Button b = new Button(ctx);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setBackgroundResource(primary
+                ? R.drawable.btn_primary : R.drawable.btn_soft);
+        b.setTextColor(themeColor(ctx, primary
+                ? R.attr.appAccentInk
+                : destructive ? R.attr.appError : R.attr.appInk));
+        b.setTextSize(primary ? 17 : 16);
+        b.setMinHeight(dp(ctx, primary ? 54 : 50));
+        return b;
+    }
+
+    private static int themeColor(Context ctx, int attr) {
+        TypedValue tv = new TypedValue();
+        return ctx.getTheme().resolveAttribute(attr, tv, true)
+                ? tv.data : Color.BLACK;
     }
 
     private static TextView label(Context ctx, String text,

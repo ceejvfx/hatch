@@ -5,7 +5,11 @@ files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.14
+- Version: 0.15
+## What's new in 0.15
+
+Every popup is a modern card now — rounded 24dp card, centered, long text scrolls inside the card with the buttons pinned below, stacked pill buttons (primary / soft / destructive). The Report a problem form moved from the old classic dialog to the same card: same fields, same screenshot attach, Email report pinned under the form, and Back or tapping outside closes only the card — a running job is never stopped by closing a popup.
+
 ## What's new in 0.14
 
 In-app **Report a problem** (Settings → About): write what happened, optionally attach a screenshot, and your own email app opens addressed to the developer with the app/version/device/Android details filled in — you review everything and only you press Send. No account, no server. Offline is fine: drafts auto-save and a queued copy stays on your phone until you clear it; Share works as a fallback.
