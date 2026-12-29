@@ -1,11 +1,24 @@
 # Hatch by CJVFX
 
+<p align="center"><img src="images/hatch-banner-v2.png" alt="Hatch by CJVFX banner" width="100%"></p>
+
+<p align="center"><img src="images/screenshots/hatch-v018-1.png" alt="Hatch by CJVFX screenshot 1" width="180"> <img src="images/screenshots/hatch-v018-2.png" alt="Hatch by CJVFX screenshot 2" width="180"> <img src="images/screenshots/hatch-v018-3.png" alt="Hatch by CJVFX screenshot 3" width="180"> <img src="images/screenshots/hatch-v018-4.png" alt="Hatch by CJVFX screenshot 4" width="180"></p>
+
+**[Download Hatch.apk](https://github.com/ceejvfx/ceejvfx-apps/releases/download/hatch-v0.18/Hatch.apk)** · v0.18 · Android 8.0+ · [Watch the promo video](https://github.com/ceejvfx/ceejvfx-apps/releases/download/hatch-v0.18/Hatch_Ad.mp4)
+
+## What's new in 0.18
+
+Brand-new premium CJVFX design: animated splash, orbiting folder, glowing extraction ring, real My Files counts, ZIP/RAR/7Z Browse filters, create ZIP archives, swipe between tabs.
+
+---
+
+
 An Android app for phones with very little free space. It opens ZIP
 files **without needing double the space**: a normal extractor needs
 room for the ZIP *and* all the files inside it. Hatch by CJVFX does not.
 
 - Package: `com.cjd.spaceextract`
-- Version: 0.15
+- Version: 0.18
 ## What's new in 0.15
 
 Every popup is a modern card now — rounded 24dp card, centered, long text scrolls inside the card with the buttons pinned below, stacked pill buttons (primary / soft / destructive). The Report a problem form moved from the old classic dialog to the same card: same fields, same screenshot attach, Email report pinned under the form, and Back or tapping outside closes only the card — a running job is never stopped by closing a popup.
